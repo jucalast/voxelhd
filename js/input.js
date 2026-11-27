@@ -93,7 +93,7 @@ function mineBlock(x, y, z) {
   setBlock(x, y, z, 0); sndBreak(b);
   if (!creative) {
     const d = dropOf(b, tool);
-    if (d) { invAdd(d[0], d[1]); toast('+' + d[1] + ' ' + NAMES[d[0]]); }
+    if (d) spawnDrop(d[0], d[1], x + 0.5, y + 0.5, z + 0.5);   // o item cai no chão e é coletado ao chegar perto
     else if (b !== 11 && b !== 6 && b !== 9 && b !== 30) toast('Sem ferramenta adequada: nada foi coletado');
     // a ferramenta se desgasta ao quebrar blocos que oferecem resistência
     if (tool && (HARD[b] || 0) > 0 && invDamage(sel, 1)) { toast(NAMES[toolId] + ' quebrou!'); puff(500, 0.25, 0.7, 0.8); }

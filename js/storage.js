@@ -76,7 +76,7 @@ async function saveCurrentWorld(showToast) {
 }
 function loadWorld(w) {
   for (const ch of chunks.values()) freeSections(ch);
-  chunks.clear(); edits.clear(); urgent.length = 0; results.length = 0;
+  chunks.clear(); edits.clear(); urgent.length = 0; results.length = 0; drops.length = 0;
   lastPcx = 1e9; lastPcz = 1e9; ready = false; dirtySave = false; if (typeof btnPlay !== 'undefined') btnPlay.disabled = true;
   if (window._smoke) window._smoke = { pts: [], scanT: 0, emitT: 0, smokeList: [], lightList: [] };
   if (window._sparks) window._sparks.length = 0;

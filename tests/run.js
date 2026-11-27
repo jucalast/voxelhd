@@ -33,6 +33,7 @@ test('ordem das novas dependências: textures < theme; items < inventory < ui; i
   assert.ok(at('textures.js') < at('theme.js'));
   assert.ok(at('items.js') < at('inventory.js') && at('inventory.js') < at('ui.js'));
   assert.ok(at('input.js') < at('settings.js') && at('settings.js') < at('menu.js'));
+  assert.ok(at('camera.js') < at('drops.js') && at('drops.js') < at('main.js'));
 });
 test('index.html tem os elementos que os módulos de interface procuram', () => {
   for (const id of ['hotbar', 'inv', 'cursor-item', 'tip', 'item-name', 'menu', 'btn-play', 'status', 'w-list', 'w-name', 'w-seed', 'w-create', 'w-save',
@@ -155,6 +156,72 @@ test('invAddStack preserva a durabilidade (não dá para "consertar" arrastando 
   const st = I.inv.slots[0]; I.inv.slots[0] = null;          // pega com o mouse
   assert.strictEqual(I.invAddStack(st), true);
   assert.strictEqual(I.inv.slots[0].dur, I.maxDur(110) - 10);
+});
+
+console.log('Itens soltos (drops.js)');
+function loadDrops(opts = {}) {
+  const inv = fs.readFileSync(path.join(root, 'js', 'inventory.js'), 'utf8');
+  const code = fs.readFileSync(path.join(root, 'js', 'drops.js'), 'utf8');
+  return new Function('opts', `
+    const TOOL = { 110: { k: 'pick', t: 1 } };
+    const NAMES = { 1: 'Grama', 2: 'Terra', 110: 'Picareta' };
+    let uiOpen = false; const updateHotbar = () => {}; const renderUI = () => {};
+    const toasts = []; const toast = (m) => toasts.push(m); const puff = () => {};
+    const getBlock = (x, y, z) => (y <= 10 ? 1 : 0);          // chão sólido até y=10
+    const solid = (id) => id > 0 && id !== 10;
+    const P = { x: 50, y: 11, z: 50 }; let ready = true;
+    ${inv}
+    ${code}
+    return { drops, spawnDrop, updateDrops, inv, invAdd, toasts, P, DROP_LIFE, DROP_DELAY, invRoomFor, invLoad };
+  `)(opts);
+}
+const step = (D, secs) => { for (let t = 0; t < secs; t += 0.016) D.updateDrops(0.016); };
+test('o item cai, pousa no chão (y≈11) e para', () => {
+  const D = loadDrops(); D.P.x = 500;                         // jogador longe: não coleta
+  D.spawnDrop(1, 3, 0.5, 20, 0.5);
+  step(D, 3);
+  const d = D.drops[0];
+  assert.ok(d.y > 10.9 && d.y < 11.3, 'y final ' + d.y);
+  assert.strictEqual(d.vy, 0);
+});
+test('só é coletado depois do atraso e quando o jogador está perto', () => {
+  const D = loadDrops();
+  D.spawnDrop(1, 4, 50, 11, 50);
+  step(D, 0.3);
+  assert.strictEqual(D.drops.length, 1, 'coletou antes do atraso');
+  step(D, 1);
+  assert.strictEqual(D.drops.length, 0);
+  assert.strictEqual(D.inv.n[1], 4);
+  const E = loadDrops(); E.spawnDrop(1, 4, 80, 11, 80); step(E, 2);
+  assert.strictEqual(E.drops.length, 1, 'coletou de longe');
+});
+test('pilhas próximas do mesmo item se juntam; itens diferentes não', () => {
+  const D = loadDrops(); D.P.x = 500;
+  D.spawnDrop(1, 10, 0, 12, 0); D.spawnDrop(1, 5, 0.3, 12, 0.3); D.spawnDrop(2, 1, 0.2, 12, 0.2);
+  assert.strictEqual(D.drops.length, 2);
+  assert.strictEqual(D.drops.find((d) => d.id === 1).count, 15);
+});
+test('inventário cheio: o item fica no chão com a sobra, sem perder nada', () => {
+  const D = loadDrops();
+  D.invAdd(2, 36 * 64);                                       // enche tudo de terra
+  D.spawnDrop(1, 5, 50, 11, 50); step(D, 1.5);
+  assert.strictEqual(D.drops.length, 1);
+  assert.strictEqual(D.drops[0].count, 5);
+  D.inv.slots[0] = null; D.invLoad({ slots: D.inv.slots.map((s) => (s ? [s.id, s.count] : null)) });   // libera um slot
+  step(D, 1.5);
+  assert.strictEqual(D.drops.length, 0);
+});
+test('ferramenta solta mantém a durabilidade ao ser coletada', () => {
+  const D = loadDrops();
+  D.spawnDrop(110, 1, 50, 11, 50, { dur: 7 }); step(D, 1.5);
+  assert.strictEqual(D.drops.length, 0);
+  assert.strictEqual(D.inv.slots.find(Boolean).dur, 7);
+});
+test('itens esquecidos somem depois de 5 minutos', () => {
+  const D = loadDrops(); D.P.x = 500;
+  D.spawnDrop(1, 1, 0.5, 12, 0.5);
+  D.drops[0].age = D.DROP_LIFE - 0.01; step(D, 0.1);
+  assert.strictEqual(D.drops.length, 0);
 });
 
 // ---------- cavernas, biomas e luz do céu ----------

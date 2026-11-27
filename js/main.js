@@ -30,6 +30,7 @@ function frame(now) {
   const pcx = Math.floor(P.x) >> 4, pcz = Math.floor(P.z) >> 4;
   if (currentWorld) schedule(pcx, pcz);
   processResults(4);
+  if (ready) updateDrops(dt);
 
   if (!ready) {
     if (currentWorld) {
@@ -212,6 +213,9 @@ function frame(now) {
     gl.drawElements(gl.TRIANGLES, s.pcount, gl.UNSIGNED_INT, 0);
     tris += s.pcount / 3;
   }
+
+  // itens soltos no chão
+  drawDrops(VP, ex, ey, ez, Math.min(1, 0.3 + (S.ambS[0] + S.ambS[1] + S.ambS[2]) * 0.55));
 
   // água
   gl.useProgram(progWater);

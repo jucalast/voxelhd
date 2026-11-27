@@ -30,6 +30,18 @@ Requer um navegador com WebGL2 (Chrome, Edge, Firefox, Safari recentes).
 
 No celular: joystick virtual, arrastar a tela para olhar e botões de ação.
 
+## Mundo
+
+- **Biomas** (temperatura × umidade): planície, floresta (árvores e samambaias bem mais densas), deserto (areia, arenito e cactos) e neve (picos nevados também).
+- **Cavernas:** túneis e salas por ruído 3D (~7% do subsolo), com a superfície preservada. Minérios aparecem nas paredes.
+- **Luz do céu por face:** cavernas e áreas cobertas escurecem de verdade; lanternas e fogueiras iluminam.
+- **Blocos novos:** Neve e Cacto.
+
+## Jogo
+
+- **Durabilidade:** ferramentas se desgastam ao quebrar blocos duros (madeira 40, pedra 90, ferro 180, diamante 600 usos), com barra no slot e aviso ao quebrar. A durabilidade é preservada ao mover, dividir, devolver e salvar.
+- **Itens no chão:** blocos quebrados soltam o item, que cai, gira e é atraído quando você chega perto. Pilhas próximas se juntam; com o inventário cheio o item fica no chão. Somem após 5 minutos e não são salvos com o mundo.
+
 ## Interface
 
 Menus e inventário usam as texturas do próprio jogo (madeira, pedra, grama) para ter visual de jogo.
@@ -77,7 +89,7 @@ js/
   world.js          chunks, streaming, malhas
   audio.js          som sintetizado (Web Audio)
   items.js          itens, ferramentas, receitas e ícones
-  inventory.js      modelo do inventário: 36 slots, pilhas de até 64, migração de saves
+  inventory.js      modelo do inventário: 36 slots, pilhas de até 64, durabilidade, migração de saves
   ui.js             barra rápida, avisos e janela de inventário (arrastar e soltar, fabricação, criativo)
   player.js         física, colisão, raycast
   storage.js        menu, mundos salvos (IndexedDB), autosave
@@ -86,6 +98,7 @@ js/
   menu.js           telas do menu (principal, mundos, opções, controles)
   sky.js            céu e iluminação
   camera.js         frustum culling e matriz de luz
+  drops.js          itens soltos no chão: física, coleta e renderização
   main.js           loop principal de renderização
 tests/run.js        testes (estrutura do projeto + worker)
 ```
