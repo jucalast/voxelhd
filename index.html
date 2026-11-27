@@ -1048,11 +1048,24 @@
         const k = (id - 0.5) * 70, warm = id > 0.7 ? 14 : 0;
         return [128 + k + warm, 124 + k, 118 + k - warm, 255, 0.35 + Math.min(1, (d2 - d1) / 4) * 0.5];
       },
-      (x, y) => { // 17 tijolos
-        const row = y >> 3, bx = (x + (row & 1) * 16) & 31;
-        if ((y & 7) < 2 || bx < 2) return [186, 180, 170, 255, 0.06];
-        const v = det(x, y, 81) * 50;
-        return [158 + v, 66 + v * 0.6, 50 + v * 0.5, 255, 0.7 + det(x, y, 82) * 0.4];
+      (x, y) => { // 17 tijolos: tons variados de vermelho, terracota e marrom + argamassa natural
+        const row = y >> 3, off = (row & 1) * 8, bx = (x + off) & 15, col = ((x + off) >> 4) & 3;
+        if ((y & 7) < 2 || bx < 2) {
+          const m = (H2(x, y, 80) - 0.5) * 14;
+          return [182 + m, 176 + m, 166 + m, 255, 0.06];
+        }
+        const pal = [
+          [168, 62, 48],  // vermelho tijolo
+          [142, 54, 42],  // vermelho queimado
+          [184, 78, 52],  // terracota
+          [124, 68, 48],  // marrom avermelhado
+          [156, 86, 54],  // marrom ocre
+          [136, 48, 44]   // bordô terroso
+        ];
+        const base = pal[Math.floor(H2(col, row, 83) * pal.length)];
+        const v = det(x, y, 81) * 34 + (H2(x, y, 84) - 0.5) * 10;
+        const my = y & 7, rim = (my === 2 || my === 7 || bx === 2 || bx === 15) ? -12 : 0;
+        return [base[0] + v + rim, base[1] + v * 0.7 + rim, base[2] + v * 0.55 + rim, 255, 0.72 + det(x, y, 82) * 0.35 + (rim ? -0.15 : 0)];
       },
       (x, y) => { // 18 estante: moldura chanfrada, nicho fundo e livros com lombadas detalhadas
         if (y < 6 || y > 57 || (y >= 28 && y <= 35) || x < 3 || x > 60) {
@@ -1245,15 +1258,15 @@
 const vec3 NRM[7] = vec3[7](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1),vec3(0,1,0));
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 `;
-    // grading limpo e vibrante: cores puras e bonitas, contraste suave, sem filtro amarelo pesado
+    // grading limpo e fresco: cores puras e bonitas, contraste suave, sem filtro quente
     const GLSL_GRADE = `
 uniform float uSeed;
 vec3 grade(vec3 c){
-  c = aces(c * 1.05);
+  c = aces(c * 1.04);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = max(mix(vec3(l), c, 1.16), 0.0);                                           // cores vivas e limpas
-  c *= mix(vec3(0.98, 0.99, 1.04), vec3(1.01, 1.01, 1.00), smoothstep(0.12, 0.78, l)); // sombras frescas, luz limpa
-  c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.22;                                   // tira apenas o excesso de verde neon
+  c = max(mix(vec3(l), c, 1.15), 0.0);                                           // cores vivas e limpas
+  c *= mix(vec3(0.97, 0.99, 1.05), vec3(0.98, 1.00, 1.02), smoothstep(0.12, 0.78, l)); // dia fresco e natural
+  c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.18;
   c = clamp(c, 0.0, 1.0);
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.10);                                     // contraste suave
   float g = fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453);
@@ -1394,12 +1407,17 @@ void main(){
   vec3 amb = mix(uAmbG, uAmbS, N.y * 0.5 + 0.5) * vAO * cav;
   vec3 trans = (abs(lay - 7.0) < 0.5) ? uLCol * 0.30 * max(-ndg, 0.0) * mix(0.5, 1.0, vAO) : vec3(0.0);  // luz atravessando as folhas
   vec3 col = alb * (direct + trans + amb);
-  if (abs(lay - 21.0) < 0.5) {                                                                            // fornalha: fogo vivo e pulsante
-    float ember = smoothstep(0.10, 0.45, alb.r - alb.b * 1.35);
+  if (abs(lay - 21.0) < 0.5) {                                                                            // fornalha: chamas animadas subindo
+    float ember = smoothstep(0.08, 0.38, alb.r - alb.b * 1.25);
     if (ember > 0.01) {
-      float fl = 0.72 + 0.28 * sin(uTime * 7.5 + uv.x * 16.0 - uv.y * 22.0) * cos(uTime * 5.2 - uv.x * 11.0);
-      float pulse = 0.85 + 0.15 * sin(uTime * 3.1 + vRel.x + vRel.z);
-      col += alb * ember * (1.8 * fl * pulse);
+      vec2 fuv = fract(uv);
+      float fy = clamp((0.86 - fuv.y) / 0.36, 0.0, 1.0);
+      float fx = (fuv.x - 0.5) * 4.0;
+      float wv = sin(fuv.x * 26.0 + uTime * 8.0) * 0.16 + sin(fuv.x * 44.0 - uTime * 13.0 + fuv.y * 16.0) * 0.12 + cos(uTime * 6.0 + fuv.y * 24.0) * 0.10;
+      float fl = clamp((1.0 - fy * 1.15 - fx * fx * 0.40) + wv, 0.0, 1.0);
+      vec3 fcol = mix(vec3(0.45, 0.06, 0.02), vec3(1.0, 0.34, 0.04), smoothstep(0.15, 0.52, fl));
+      fcol = mix(fcol, vec3(1.0, 0.92, 0.42), smoothstep(0.52, 0.88, fl));
+      col = mix(col, fcol * (1.8 + 0.5 * sin(uTime * 11.0 + fuv.x * 9.0)), ember);
     }
   }
   if (lay > 31.5) col += alb * (2.1 + 0.35 * sin(uTime * 6.0 + vRel.x * 2.0 + vRel.z * 2.0));              // lanterna emissiva pulsante
@@ -1496,12 +1514,34 @@ precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP; unifor
 void main(){ gl_Position = uVP * vec4(aPos + uOff, 1.0); }`,
       `#version 300 es
 precision highp float; out vec4 o; void main(){ o = vec4(0.0, 0.0, 0.0, 0.7); }`);
+    const progSmoke = program(`#version 300 es
+precision highp float;
+layout(location=0) in vec2 aQuad;
+uniform mat4 uVP; uniform vec3 uPos; uniform vec3 uR; uniform vec3 uU; uniform float uSz;
+out vec2 vQ;
+void main(){ vQ = aQuad; gl_Position = uVP * vec4(uPos + (uR * aQuad.x + uU * aQuad.y) * uSz, 1.0); }`,
+      `#version 300 es
+precision highp float; in vec2 vQ; uniform float uAlpha; uniform vec3 uCol; out vec4 o;
+${GLSL_COMMON}
+${GLSL_GRADE}
+void main(){
+  float d = length(vQ);
+  float a = smoothstep(1.0, 0.2, d) * uAlpha;
+  if (a < 0.01) discard;
+  o = vec4(grade(uCol), a);
+}`);
 
     const UW = uniforms(progWorld, ['uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uTime', 'uSeed']);
     const US = uniforms(progShadow, ['uLVP', 'uOff', 'uTex']);
     const UT = uniforms(progWater, ['uVP', 'uLVP', 'uOff', 'uL', 'uLCol', 'uAmbS', 'uFogC', 'uFogS', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uFogR', 'uEyeXZ', 'uTime', 'uSeed']);
     const UK = uniforms(progSky, ['uF', 'uR', 'uU', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uAmbS', 'uTan', 'uAsp', 'uNight', 'uTime', 'uEyeY', 'uCloudH', 'uEyeXZ', 'uSeed']);
     const UL = uniforms(progLine, ['uVP', 'uOff']);
+    const USM = uniforms(progSmoke, ['uVP', 'uPos', 'uR', 'uU', 'uSz', 'uAlpha', 'uCol', 'uSeed']);
+    const smokeVAO = gl.createVertexArray(); gl.bindVertexArray(smokeVAO);
+    const smokeVBO = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, smokeVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
 
     // texture arrays: albedo (sRGB, pixels nítidos) + normal/altura (linear, filtro suave -> parallax estável)
     function makeArray(fmt, pixels, smooth) {
@@ -2196,13 +2236,13 @@ precision highp float; out vec4 o; void main(){ o = vec4(0.0, 0.0, 0.0, 0.7); }`
       let hor = mixv([0.025, 0.035, 0.09], [0.50, 0.75, 0.98], dayF);               // horizonte claro e fresco
       hor = mixv(hor, [1.0, 0.50, 0.30], twi * 0.65);                               // pôr do sol pêssego/rosado
       zen = mixv(zen, [0.30, 0.16, 0.42], twi * 0.35);
-      const sunWarm = mixv([2.6, 1.05, 0.50], [2.75, 2.68, 2.48], sstep(0.0, 0.40, sy)); // pôr do sol quente, dia branco/fresco
+      const sunWarm = mixv([2.6, 1.05, 0.50], [2.52, 2.62, 2.75], sstep(0.0, 0.40, sy)); // pôr do sol quente, dia fresco/cristalino
       const sunGlow = scl(sunWarm, s1);
       const L = sy >= 0 ? sun : [-sun[0], -sun[1], -sun[2]];
       const LCol = addv(scl(sunWarm, s1), scl([0.22, 0.26, 0.48], s2));            // lua azulada
       let ambS = mixv([0.045, 0.055, 0.12], [0.42, 0.56, 0.84], dayF);              // sombras frescas com azul do céu
       ambS = addv(ambS, scl([0.26, 0.12, 0.10], twi * 0.5));
-      const ambG = [ambS[0] * 0.48 + 0.05 * dayF, ambS[1] * 0.50 + 0.06 * dayF, ambS[2] * 0.38 + 0.03 * dayF]; // rebote natural do chão
+      const ambG = [ambS[0] * 0.40 + 0.03 * dayF, ambS[1] * 0.44 + 0.045 * dayF, ambS[2] * 0.48 + 0.05 * dayF]; // rebote natural fresco
       const fogC = hor, fogS = addv(hor, scl(sunWarm, 0.18 * s1));
       return { sun, L, LCol, zen, hor, sunGlow, ambS, ambG, fogC, fogS, night: 1 - dayF, sy };
     }
@@ -2398,6 +2438,54 @@ precision highp float; out vec4 o; void main(){ o = vec4(0.0, 0.0, 0.0, 0.7); }`
         tris += s.wcount / 3;
       }
       gl.depthMask(true);
+
+      // fumaça das fornalhas próximas
+      if (ready) {
+        if (!window._smoke) window._smoke = { pts: [], scanT: 0, emitT: 0, list: [] };
+        const SM2 = window._smoke;
+        SM2.scanT -= dt; SM2.emitT -= dt;
+        if (SM2.scanT <= 0) {
+          SM2.scanT = 0.6; SM2.list.length = 0;
+          const px0 = Math.floor(P.x), py0 = Math.floor(P.y), pz0 = Math.floor(P.z);
+          for (let dy = -4; dy <= 8; dy++) for (let dz = -12; dz <= 12; dz++) for (let dx = -12; dx <= 12; dx++) {
+            if (getBlock(px0 + dx, py0 + dy, pz0 + dz) === 19) SM2.list.push([px0 + dx, py0 + dy, pz0 + dz]);
+          }
+        }
+        if (SM2.emitT <= 0 && SM2.list.length) {
+          SM2.emitT = 0.22;
+          for (const [fx2, fy2, fz2] of SM2.list) {
+            if (SM2.pts.length < 96 && getBlock(fx2, fy2 + 1, fz2) === 0) {
+              SM2.pts.push({
+                x: fx2 + 0.5 + (Math.random() - 0.5) * 0.18, y: fy2 + 1.06, z: fz2 + 0.5 + (Math.random() - 0.5) * 0.18,
+                vx: 0.16 + (Math.random() - 0.5) * 0.14, vy: 0.9 + Math.random() * 0.45, vz: 0.08 + (Math.random() - 0.5) * 0.14,
+                t: 0, max: 2.2 + Math.random() * 1.1, sz: 0.13
+              });
+            }
+          }
+        }
+        if (SM2.pts.length) {
+          gl.useProgram(progSmoke);
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+          gl.uniformMatrix4fv(USM.uVP, false, VP);
+          gl.uniform3f(USM.uR, sx, 0, sz); gl.uniform3f(USM.uU, ux, uy, uz);
+          gl.uniform1f(USM.uSeed, seed);
+          const sc = 0.55 * (1 - S.night * 0.7);
+          gl.uniform3f(USM.uCol, sc + S.ambS[0] * 0.35, sc + S.ambS[1] * 0.35, sc + S.ambS[2] * 0.4);
+          gl.bindVertexArray(smokeVAO);
+          for (let i = SM2.pts.length - 1; i >= 0; i--) {
+            const p = SM2.pts[i];
+            p.t += dt;
+            if (p.t >= p.max) { SM2.pts.splice(i, 1); continue; }
+            p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+            const k = p.t / p.max;
+            gl.uniform3f(USM.uPos, p.x - ex, p.y - ey, p.z - ez);
+            gl.uniform1f(USM.uSz, p.sz + k * 0.34);
+            gl.uniform1f(USM.uAlpha, Math.sin(Math.min(1, k * 4) * Math.PI * 0.5) * (1 - k) * 0.55);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+          }
+          gl.depthMask(true);
+        }
+      }
 
       // alvo, quebra com progresso e colocação contínua
       if (ready && locked) {
