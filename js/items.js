@@ -7,7 +7,7 @@ const NAMES = {
   1: 'Grama', 2: 'Terra', 3: 'Pedra', 4: 'Areia', 5: 'Tronco', 6: 'Folhas', 7: 'Tábuas', 8: 'Pedregulho', 9: 'Vidro',
   11: 'Capim alto', 12: 'Rosa', 13: 'Dente-de-leão', 14: 'Samambaia', 15: 'Cascalho', 16: 'Tijolos', 17: 'Estante', 18: 'Bancada',
   19: 'Fornalha', 20: 'Minério de carvão', 21: 'Minério de ferro', 22: 'Minério de ouro', 23: 'Minério de diamante', 24: 'Arenito',
-  25: 'Tijolos de pedra', 26: 'Lã vermelha', 27: 'Lã amarela', 28: 'Lã branca', 29: 'Lanterna', 30: 'Fogueira',
+  25: 'Tijolos de pedra', 26: 'Lã vermelha', 27: 'Lã amarela', 28: 'Lã branca', 29: 'Lanterna', 30: 'Fogueira', 31: 'Neve', 32: 'Cacto',
   100: 'Graveto', 101: 'Carvão', 102: 'Lingote de ferro', 103: 'Lingote de ouro', 104: 'Diamante', 105: 'Fibra',
   106: 'Acendedor manual',
   110: 'Picareta de madeira', 111: 'Picareta de pedra', 112: 'Picareta de ferro', 113: 'Machado de madeira', 114: 'Machado de pedra',
@@ -21,10 +21,10 @@ const TOOL = {
 const TOOL_SPEED = [1, 2.5, 4, 6.5, 10];
 const HARD = {
   1: .7, 2: .6, 3: 5, 4: .5, 5: 2.2, 6: .25, 7: 1.6, 8: 4, 9: .5, 11: 0, 12: 0, 13: 0, 14: 0, 15: .6, 16: 4, 17: 1.5, 18: 1.8, 19: 5,
-  20: 5, 21: 6, 22: 6, 23: 7, 24: 1.2, 25: 4.5, 26: .8, 27: .8, 28: .8, 29: .6, 30: .3
+  20: 5, 21: 6, 22: 6, 23: 7, 24: 1.2, 25: 4.5, 26: .8, 27: .8, 28: .8, 29: .6, 30: .3, 31: .3, 32: .5
 };
 const BEST_TOOL = {
-  1: 'shovel', 2: 'shovel', 4: 'shovel', 15: 'shovel', 5: 'axe', 7: 'axe', 17: 'axe', 18: 'axe',
+  1: 'shovel', 2: 'shovel', 4: 'shovel', 15: 'shovel', 5: 'axe', 7: 'axe', 17: 'axe', 18: 'axe', 31: 'shovel', 32: 'axe',
   3: 'pick', 8: 'pick', 16: 'pick', 19: 'pick', 20: 'pick', 21: 'pick', 22: 'pick', 23: 'pick', 24: 'pick', 25: 'pick'
 };
 const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1 };

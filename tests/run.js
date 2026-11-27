@@ -113,6 +113,66 @@ test('greedy meshing mantém a contagem de triângulos baixa (< 8000 por chunk)'
   });
 });
 
+// ---------- cavernas, biomas e luz do céu ----------
+console.log('Cavernas e biomas');
+const SEA_LEVEL = 24, HH = 96;
+const OPAQUE_SKIP = new Set([0, 6, 10, 11, 12, 13, 14, 30, 32]);   // ar, folhas, água, plantas, fogueira, cacto
+const grid = [];
+for (let cz = -56; cz <= 56; cz += 8) for (let cx = -56; cx <= 56; cx += 8) grid.push([cx, cz]);
+const t0 = Date.now();
+const gridData = grid.map(([cx, cz]) => genChunk(cx, cz));
+const genMs = (Date.now() - t0) / grid.length;
+const stats = { snow: 0, cactus: 0, inlandSand: 0, caveCells: 0, underground: 0, maxTrunks: 0, snowBiomeCols: 0 };
+let caveChunk = -1, caveMost = 0;
+gridData.forEach((d, ci) => {
+  let trunks = 0, caves = 0;
+  for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
+    let top = HH - 1; while (top > 0 && OPAQUE_SKIP.has(d[(top * 16 + lz) * 16 + lx])) top--;
+    const id = d[(top * 16 + lz) * 16 + lx];
+    if (id === 31) stats.snow++;
+    if (id === 31 && d[((top - 1) * 16 + lz) * 16 + lx] === 2) stats.snowBiomeCols++;     // neve sobre terra = bioma de neve
+    if (id === 4 && top > SEA_LEVEL + 3 && d[((top - 2) * 16 + lz) * 16 + lx] === 4) stats.inlandSand++;
+    for (let y = 0; y < HH; y++) {
+      const v = d[(y * 16 + lz) * 16 + lx];
+      if (v === 32) stats.cactus++;
+      if (v === 5) trunks++;
+      if (y >= 3 && y <= top - 3 && top > SEA_LEVEL + 2) { stats.underground++; if (v === 0) { stats.caveCells++; caves++; } }
+    }
+  }
+  stats.maxTrunks = Math.max(stats.maxTrunks, trunks);
+  if (caves > caveMost) { caveMost = caves; caveChunk = ci; }
+});
+test('o mundo tem neve, deserto (areia no interior) e cactos', () => {
+  assert.ok(stats.snow > 0, 'sem neve');
+  assert.ok(stats.snowBiomeCols > 0, 'sem bioma de neve (neve sobre terra)');
+  assert.ok(stats.inlandSand > 0, 'sem deserto');
+  assert.ok(stats.cactus > 0, 'sem cactos');
+});
+test('existem florestas bem mais densas que as planícies (muitos troncos num chunk)', () => assert.ok(stats.maxTrunks >= 35, 'máx. de troncos num chunk: ' + stats.maxTrunks));
+test('cavernas ocupam uma fração razoável do subsolo (0,5% a 15%)', () => {
+  const f = stats.caveCells / stats.underground;
+  assert.ok(f > 0.005 && f < 0.15, 'fração de cavernas ' + (f * 100).toFixed(2) + '%');
+});
+test('a superfície é preservada: nenhuma caverna nos 2 blocos do topo', () => {
+  gridData.slice(0, 40).forEach((d) => {
+    for (let lz = 0; lz < 16; lz += 3) for (let lx = 0; lx < 16; lx += 3) {
+      let top = HH - 1; while (top > 0 && OPAQUE_SKIP.has(d[(top * 16 + lz) * 16 + lx])) top--;
+      if (top > SEA_LEVEL + 2) for (let y = top - 2; y <= top; y++) assert.notStrictEqual(d[(y * 16 + lz) * 16 + lx], 0, 'buraco na superfície');
+    }
+  });
+});
+test('geração por chunk é rápida o bastante (< 40 ms em média, com cavernas)', () => assert.ok(genMs < 40, genMs.toFixed(1) + ' ms por chunk'));
+test('luz do céu: faces de caverna ficam escuras e o topo exposto fica 100% claro', () => {
+  assert.ok(caveChunk >= 0, 'nenhum chunk com caverna');
+  const [cx, cz] = grid[caveChunk];
+  const r = meshChunk(gridData[caveChunk], cx, cz);
+  let min = 255, max = 0;
+  for (const sec of r.secs) if (sec.vtx) { const v = new Uint8Array(sec.vtx); for (let i = 7; i < v.length; i += 8) { min = Math.min(min, v[i]); max = Math.max(max, v[i]); } }
+  assert.strictEqual(max, 255, 'sem face totalmente iluminada');
+  assert.ok(min < 70, 'faces de caverna deveriam ser escuras, mínimo = ' + min);
+});
+console.log('  (geração: ' + genMs.toFixed(1) + ' ms/chunk · cavernas: ' + (100 * stats.caveCells / stats.underground).toFixed(1) + '% do subsolo)');
+
 // ---------- qualidade / resolução dinâmica (settings.js com ambiente simulado) ----------
 console.log('Qualidade (settings.js)');
 function loadSettings(env) {

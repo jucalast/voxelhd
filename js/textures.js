@@ -298,6 +298,21 @@ const TILE_FN = [
       return [245, 110 + core * 140, 24, 255, 0.5];
     }
     return [0, 0, 0, 0];
+  },
+  (x, y) => { // 34 neve
+    const d = det(x, y, 180) * 22, sp = H2(x, y, 181) > 0.985 ? 18 : 0;
+    return [234 + d + sp, 242 + d + sp, 250 + d * 0.6 + sp, 255, 0.5 + det(x, y, 182) * 0.9];
+  },
+  (x, y) => { // 35 cacto (lateral): gomos verticais com espinhos
+    const rib = Math.abs((x % 16) - 8) / 8, d = det(x, y, 185) * 14;
+    if (H2(x >> 1, y >> 2, 186) > 0.93 && (x % 16) > 3 && (x % 16) < 13) return [238, 232, 190, 255, 0.95];
+    return [52 + (1 - rib) * 26 + d, 118 + (1 - rib) * 30 + d, 46 + (1 - rib) * 14 + d, 255, 0.25 + (1 - rib) * 0.75];
+  },
+  (x, y) => { // 36 cacto (topo)
+    const dx = x - 31.5, dy = y - 31.5, e = Math.max(Math.abs(dx), Math.abs(dy)), d = det(x, y, 188) * 16;
+    if (e > 27) return [38, 96, 34, 255, 0.35];
+    const ring = 0.5 + 0.5 * Math.cos(Math.hypot(dx, dy) * 0.5);
+    return [60 + ring * 24 + d, 128 + ring * 22 + d, 52 + d, 255, 0.4 + ring * 0.5];
   }
 ];
 const NSTR_DEFAULT = 4.0;

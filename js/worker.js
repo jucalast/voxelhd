@@ -11,7 +11,7 @@ function workerMain() {
     15: [16, 16, 16], 16: [17, 17, 17], 17: [8, 8, 18], 18: [19, 8, 20], 19: [22, 22, 21],
     20: [23, 23, 23], 21: [24, 24, 24], 22: [25, 25, 25], 23: [26, 26, 26],
     24: [27, 27, 27], 25: [28, 28, 28], 26: [29, 29, 29], 27: [30, 30, 30], 28: [31, 31, 31], 29: [32, 32, 32],
-    30: [33, 33, 33]
+    30: [33, 33, 33], 31: [34, 34, 34], 32: [36, 36, 35]
   };
   const TR = new Uint8Array(256); // transparentes p/ culling de faces
   TR[0] = TR[6] = TR[9] = TR[10] = TR[11] = TR[12] = TR[13] = TR[14] = TR[30] = 1;
@@ -51,34 +51,75 @@ function workerMain() {
     return 3;
   }
 
+  // ruído de valor 3D (cavernas)
+  function noise3(x, y, z, s) {
+    const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z), fx = x - x0, fy = y - y0, fz = z - z0;
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+    const g = (i, j, k) => hash(i + k * 1013, j + k * 3571, s);
+    const l = (a, b, t) => a + (b - a) * t;
+    return l(
+      l(l(g(x0, z0, y0), g(x0 + 1, z0, y0), u), l(g(x0, z0 + 1, y0), g(x0 + 1, z0 + 1, y0), u), w),
+      l(l(g(x0, z0, y0 + 1), g(x0 + 1, z0, y0 + 1), u), l(g(x0, z0 + 1, y0 + 1), g(x0 + 1, z0 + 1, y0 + 1), u), w),
+      v);
+  }
+  // biomas por temperatura x umidade: 0 planície, 1 floresta, 2 deserto, 3 neve
+  function biomeAt(x, z) {
+    const t = fbm(x / 180, z / 180, 100, 3), m = fbm(x / 150, z / 150, 110, 3);
+    if (t > 0.58 && m < 0.5) return 2;
+    if (t < 0.40) return 3;
+    if (m > 0.56) return 1;
+    return 0;
+  }
+  const treeDensity = (b) => (b === 1 ? 0.03 : b === 3 ? 0.006 : b === 2 ? 0 : 0.009);
+
   function gen(cx, cz) {
     const data = new Uint8Array(16 * H * 16);
     const x0 = cx * 16, z0 = cz * 16;
     for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
-      const wx = x0 + lx, wz = z0 + lz, h = heightAt(wx, wz);
-      const beach = h <= SEA + 1, snowy = h > 56;
+      const wx = x0 + lx, wz = z0 + lz, h = heightAt(wx, wz), bio = biomeAt(wx, wz);
+      const beach = h <= SEA + 1, peak = h > 58;
       const gravel = beach && fbm(wx / 9, wz / 9, 70, 2) > 0.62;
-      const surf = beach ? (gravel ? 15 : 4) : snowy ? 3 : 1;
+      let surf, sub;
+      if (beach) { surf = gravel ? 15 : 4; sub = 4; }
+      else if (peak) { surf = 31; sub = 3; }               // picos nevados
+      else if (bio === 2) { surf = 4; sub = 4; }           // deserto
+      else if (bio === 3) { surf = 31; sub = 2; }          // neve
+      else { surf = 1; sub = 2; }
+      const sandy = beach || (bio === 2 && !peak);
       for (let y = 0; y <= h; y++) {
         let id;
         if (y === h) id = surf;
-        else if (beach) id = y >= h - 3 ? 4 : y >= h - 6 ? 24 : 3;
-        else if (snowy) id = 3;
-        else id = y >= h - 3 ? 2 : 3;
+        else if (sandy) id = y >= h - 3 ? 4 : y >= h - 6 ? 24 : 3;
+        else if (peak) id = 3;
+        else id = y >= h - 3 ? sub : 3;
         if (id === 3) id = ore(wx, y, wz);
         data[(y * 16 + lz) * 16 + lx] = id;
       }
       for (let y = h + 1; y <= SEA; y++) data[(y * 16 + lz) * 16 + lx] = 10;
-      // vegetação rasteira: capim alto (mais denso em campinas), flores, samambaias
+      // cavernas: túneis (interseção de duas superfícies de ruído) + salas amplas; a superfície é preservada
+      if (h > SEA + 2) {
+        for (let y = 3; y <= h - 3; y++) {
+          const i = (y * 16 + lz) * 16 + lx;
+          if (data[i] === 0) continue;
+          const a = noise3(wx / 24, y / 12, wz / 24, 200), b = noise3(wx / 24, y / 12, wz / 24, 201);
+          if ((Math.abs(a - 0.5) < 0.03 && Math.abs(b - 0.5) < 0.03) || (y < 44 && noise3(wx / 32, y / 16, wz / 32, 202) > 0.8)) data[i] = 0;
+        }
+      }
+      // vegetação rasteira: capim alto (mais denso em campinas), flores, samambaias (mais em florestas)
       if (surf === 1 && h + 1 < H) {
-        const r = hash(wx, wz, 50), m = fbm(wx / 24, wz / 24, 60, 2), pT = m > 0.55 ? 0.42 : 0.07;
+        const r = hash(wx, wz, 50), m = fbm(wx / 24, wz / 24, 60, 2), pT = m > 0.55 ? 0.42 : 0.07, fernP = bio === 1 ? 0.07 : 0.01;
         let id = 0;
-        if (r < pT) id = 11; else if (r < pT + 0.012) id = 12; else if (r < pT + 0.024) id = 13; else if (r < pT + 0.034) id = 14;
+        if (r < pT) id = 11; else if (r < pT + 0.012) id = 12; else if (r < pT + 0.024) id = 13; else if (r < pT + 0.024 + fernP) id = 14;
         if (id) data[((h + 1) * 16 + lz) * 16 + lx] = id;
+      }
+      // cactos no deserto
+      if (bio === 2 && surf === 4 && !beach && !peak && hash(wx, wz, 52) < 0.007) {
+        const ch = 1 + ((hash(wx, wz, 53) * 3) | 0);
+        for (let k = 1; k <= ch && h + k < H; k++) data[((h + k) * 16 + lz) * 16 + lx] = 32;
       }
     }
     for (let tz = z0 - 2; tz < z0 + 18; tz++) for (let tx = x0 - 2; tx < x0 + 18; tx++) {
-      if (hash(tx, tz, 7) >= 0.009) continue;
+      if (hash(tx, tz, 7) >= treeDensity(biomeAt(tx, tz))) continue;
       const h = heightAt(tx, tz);
       if (h <= SEA + 1 || h > 52) continue;
       const th = 4 + ((hash(tx, tz, 8) * 3) | 0), top = h + th;
@@ -110,6 +151,9 @@ function workerMain() {
   };
   const sol = (x, y, z) => { const id = get(x, y, z); return id !== 0 && TR[id] === 0 ? 1 : 0; };
   const AOB = [0.42, 0.64, 0.82, 1.0];
+  // luz do céu por face: 1 = exposta ao céu; menor quanto mais fundo/coberta (cavernas ficam escuras)
+  const SKYF = [1.0, 0.55, 0.32, 0.2];
+  const TOP = new Int16Array(PW * PW);   // y do bloco opaco mais alto de cada coluna (-1 = nenhum)
   const c = new Int32Array(3), q = new Int32Array(3), pos = new Int32Array(3);
   const mask = new Int32Array(256);
 
@@ -121,6 +165,14 @@ function workerMain() {
     q[u] = c[u] + su; q[v] = c[v] + sv;
     const cc = sol(q[0], q[1] + y0, q[2]);
     return (s1 && s2) ? 0 : 3 - (s1 + s2 + cc);
+  }
+
+  function computeTop() {
+    for (let pz = 0; pz < PW; pz++) for (let px = 0; px < PW; px++) {
+      let y = H - 1;
+      while (y >= 0) { const id = pad[(y * PW + pz) * PW + px]; if (id !== 0 && TR[id] === 0) break; y--; }
+      TOP[pz * PW + px] = y;
+    }
   }
 
   function makeBuf() {
@@ -159,7 +211,11 @@ function workerMain() {
             const a0 = aoCorner(d, u, v, s, -1, -1, y0), a1 = aoCorner(d, u, v, s, 1, -1, y0);
             const a2 = aoCorner(d, u, v, s, 1, 1, y0), a3 = aoCorner(d, u, v, s, -1, 1, y0);
             const noMerge = !(a0 === a1 && a1 === a2 && a2 === a3) || a === 6; // folhas: 1 quad por bloco (vento por vértice)
-            mask[n] = 1 | (layer << 1) | (a0 << 8) | (a1 << 10) | (a2 << 12) | (a3 << 14) | (noMerge ? 1 << 16 : 0);
+            // luz do céu da célula de ar para onde a face aponta (coluna coberta => mais escuro)
+            const ay = y + (d === 1 ? s : 0), tcol = TOP[((z + (d === 2 ? s : 0)) + 1) * PW + ((x + (d === 0 ? s : 0)) + 1)];
+            let sk = 0;
+            if (ay <= tcol) { const dep = tcol - ay; sk = dep <= 1 ? 1 : dep <= 4 ? 2 : 3; }
+            mask[n] = 1 | (layer << 1) | (a0 << 8) | (a1 << 10) | (a2 << 12) | (a3 << 14) | (noMerge ? 1 << 16 : 0) | (sk << 17);
             has = true;
           }
           if (!has) continue;
@@ -176,14 +232,14 @@ function workerMain() {
             }
             for (let jj = 0; jj < h; jj++) for (let ii = 0; ii < w; ii++) mask[idx + jj * 16 + ii] = 0;
             const layer = (key >> 1) & 63;
-            const ao = [(key >> 8) & 3, (key >> 10) & 3, (key >> 12) & 3, (key >> 14) & 3];
+            const ao = [(key >> 8) & 3, (key >> 10) & 3, (key >> 12) & 3, (key >> 14) & 3], skyF = SKYF[(key >> 17) & 3];
             const pd = k + (s > 0 ? 1 : 0);
             const vi = [0, 0, 0, 0];
             for (let m = 0; m < 4; m++) {
               const cu = m === 1 || m === 2, cv = m >= 2;
               pos[d] = pd; pos[u] = cu ? i + w : i; pos[v] = cv ? j + h : j;
               const tu = cu ? w : 0, tv = cv ? h : 0;
-              vi[m] = B.pushV(pos[0], pos[1], pos[2], face, d === 0 ? tv : tu, d === 0 ? tu : tv, layer, Math.round(255 * AOB[ao[m]]));
+              vi[m] = B.pushV(pos[0], pos[1], pos[2], face, d === 0 ? tv : tu, d === 0 ? tu : tv, layer, Math.round(255 * AOB[ao[m]] * skyF));
             }
             if (ao[0] + ao[2] > ao[1] + ao[3]) {
               if (s > 0) { B.pushI(vi[0], vi[1], vi[2]); B.pushI(vi[0], vi[2], vi[3]); }
@@ -244,7 +300,7 @@ function workerMain() {
       const data = gen(m.cx, m.cz);
       self.postMessage({ t: 'gen', k: m.k, id: m.id, data: data.buffer }, [data.buffer]);
     } else if (m.t === 'mesh') {
-      pad = new Uint8Array(m.pad); CX = m.cx; CZ = m.cz;
+      pad = new Uint8Array(m.pad); CX = m.cx; CZ = m.cz; computeTop();
       const secs = [], tr = [];
       for (let sy = 0; sy < SECS; sy++) {
         const r = meshSection(sy);

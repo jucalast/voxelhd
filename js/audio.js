@@ -29,7 +29,7 @@ function puff(freq, dur, vol, q) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
 }
-const MATFREQ = { 1: 520, 2: 480, 3: 1500, 4: 900, 5: 800, 6: 2600, 7: 900, 8: 1700, 9: 3800, 10: 700, 11: 2800, 12: 2800, 13: 2800, 14: 2800, 15: 1300 };
+const MATFREQ = { 1: 520, 2: 480, 3: 1500, 4: 900, 5: 800, 6: 2600, 7: 900, 8: 1700, 9: 3800, 10: 700, 11: 2800, 12: 2800, 13: 2800, 14: 2800, 15: 1300, 31: 700, 32: 1500 };
 const sndStep = (id) => puff(MATFREQ[id] || 1200, 0.09, 0.22, 0.9);
 const sndBreak = (id) => { puff((MATFREQ[id] || 1200) * 0.7, 0.22, 0.6, 0.7); puff((MATFREQ[id] || 1200) * 1.6, 0.1, 0.3, 1.2); };
 const sndPlace = (id) => puff((MATFREQ[id] || 1200) * 0.9, 0.12, 0.45, 1.0);
