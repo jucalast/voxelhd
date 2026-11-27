@@ -8,6 +8,16 @@ function el(tag, cls, text) {
   return e;
 }
 
+/* ---------- barra de durabilidade ---------- */
+function durBar(s) {
+  if (!s || s.dur === undefined) return null;
+  const f = Math.max(0, Math.min(1, s.dur / maxDur(s.id)));
+  if (f >= 1) return null;                                   // ferramenta nova não mostra barra
+  const d = el('div', 'dur'), i = document.createElement('i');
+  i.style.width = (f * 100) + '%'; i.style.background = f > 0.5 ? '#6bd35a' : f > 0.2 ? '#f0c040' : '#e5534b';
+  d.append(i); return d;
+}
+
 /* ---------- barra rápida (HUD) ---------- */
 const hotbar = document.getElementById('hotbar'), hslots = [];
 const itemNameEl = document.getElementById('item-name');
@@ -25,6 +35,8 @@ function updateHotbar() {
     g.clearRect(0, 0, 32, 32);
     if (it) { g.drawImage(iconOf(it.id), 0, 0); s.cnt.textContent = it.count > 1 ? it.count : ''; s.d.title = NAMES[it.id]; }
     else { s.cnt.textContent = ''; s.d.title = ''; }
+    const old = s.d.querySelector('.dur'); if (old) old.remove();
+    const db = durBar(it); if (db) s.d.append(db);
     s.d.classList.toggle('sel', i === sel);
   });
 }
@@ -52,12 +64,14 @@ function toast(msg) {
 /* ---------- descrição dos itens (tooltip) ---------- */
 const TOOL_NAME = { pick: 'Picareta', axe: 'Machado', shovel: 'Pá' };
 const TIER_NAME = ['', 'madeira', 'pedra', 'ferro', 'diamante'];
-function itemInfo(id) {
+function itemInfo(id, dur) {
   const out = [];
   if (TOOL[id]) {
     const t = TOOL[id];
     out.push([TOOL_NAME[t.k] + ' de ' + TIER_NAME[t.t], 'sub']);
     out.push(['Velocidade ' + TOOL_SPEED[t.t] + '×', 'good']);
+    const md = maxDur(id), cur = dur === undefined ? md : dur;
+    out.push(['Durabilidade ' + cur + ' / ' + md, cur / md < 0.2 ? 'warn' : 'good']);
   } else if (id === 106) {
     out.push(['Acende fogueiras e fornalhas', 'sub']);
   } else if (id < 100) {
@@ -105,8 +119,16 @@ function slotClick(i, btn, shift) {
     } else { inv.slots[i] = cursorStack; cursorStack = s; sfx('pick'); }     // troca
   } else if (btn === 2) {
     if (!cursorStack) {                                                    // pega metade
-      if (s) { const take = Math.ceil(s.count / 2); cursorStack = { id: s.id, count: take }; s.count -= take; if (!s.count) inv.slots[i] = null; sfx('pick'); }
-    } else if (!s) { inv.slots[i] = { id: cursorStack.id, count: 1 }; if (--cursorStack.count <= 0) cursorStack = null; sfx('drop'); }
+      if (s) {
+        if (s.count === 1) { cursorStack = s; inv.slots[i] = null; }                    // item único (ex.: ferramenta): leva o objeto inteiro
+        else { const take = Math.ceil(s.count / 2); cursorStack = { id: s.id, count: take }; s.count -= take; }
+        sfx('pick');
+      }
+    } else if (!s) {
+      if (cursorStack.count === 1) { inv.slots[i] = cursorStack; cursorStack = null; }
+      else { inv.slots[i] = { id: cursorStack.id, count: 1 }; cursorStack.count--; }
+      sfx('drop');
+    }
     else if (s.id === cursorStack.id && s.count < maxStack(s.id)) { s.count++; if (--cursorStack.count <= 0) cursorStack = null; sfx('drop'); }
     else { inv.slots[i] = cursorStack; cursorStack = s; sfx('pick'); }
   }
@@ -120,7 +142,7 @@ function quickMove(i) {
     const t = inv.slots[k];
     if (t && t.id === s.id && t.count < max) { const m = Math.min(max - t.count, s.count); t.count += m; s.count -= m; }
   }
-  for (let k = a; k < b && s.count > 0; k++) if (!inv.slots[k]) { inv.slots[k] = { id: s.id, count: s.count }; s.count = 0; }
+  for (let k = a; k < b && s.count > 0; k++) if (!inv.slots[k]) { inv.slots[k] = { ...s }; s.count = 0; }
   if (!s.count) inv.slots[i] = null;
   sfx('drop'); invChanged();
 }
@@ -174,7 +196,11 @@ function gbtn(text, cls, onclick) {
 function slotEl(i, withNum) {
   const s = inv.slots[i], d = el('div', 'islot' + (i === sel ? ' sel' : ''));
   d.dataset.i = i;
-  if (s) { d.append(iconEl(s.id)); if (s.count > 1) d.append(el('b', '', s.count)); d.dataset.tip = s.id; }
+  if (s) {
+    d.append(iconEl(s.id)); if (s.count > 1) d.append(el('b', '', s.count)); d.dataset.tip = s.id;
+    if (s.dur !== undefined) d.dataset.dur = s.dur;
+    const db = durBar(s); if (db) d.append(db);
+  }
   if (withNum) d.append(el('i', '', i + 1));
   return d;
 }
@@ -252,7 +278,7 @@ function buildCreative() {
       c.onmousedown = (e) => {
         e.preventDefault();
         const mx = maxStack(id), n = e.button === 2 ? 1 : mx;
-        cursorStack = (cursorStack && cursorStack.id === id) ? { id, count: Math.min(mx, cursorStack.count + n) } : { id, count: n };
+        cursorStack = (cursorStack && cursorStack.id === id && mx > 1) ? { id, count: Math.min(mx, cursorStack.count + n) } : mkStack(id, n);
         sfx('pick'); renderCursor();
       };
       grid.append(c);
@@ -301,10 +327,10 @@ function positionFloating() {
     tipEl.style.transform = 'translate(' + Math.max(4, x) + 'px,' + Math.max(4, y) + 'px)';
   }
 }
-function showTip(id) {
+function showTip(id, dur) {
   tipEl.innerHTML = '';
   tipEl.append(el('div', 'tip-name', NAMES[id]));
-  for (const [t, c] of itemInfo(id)) tipEl.append(el('div', 'tip-' + c, t));
+  for (const [t, c] of itemInfo(id, dur)) tipEl.append(el('div', 'tip-' + c, t));
   tipEl.style.display = 'block'; positionFloating();
 }
 function hideTip() { tipEl.style.display = 'none'; }
@@ -314,7 +340,7 @@ function refreshTip() {
   const target = t && t.closest ? t.closest('[data-tip]') : null;
   const slot = t && t.closest ? t.closest('.islot') : null;
   hoverIdx = slot && slot.dataset.i !== undefined ? +slot.dataset.i : -1;
-  if (target && !cursorStack) showTip(+target.dataset.tip); else hideTip();
+  if (target && !cursorStack) showTip(+target.dataset.tip, target.dataset.dur !== undefined ? +target.dataset.dur : undefined); else hideTip();
 }
 
 document.addEventListener('mousemove', (e) => {
@@ -339,8 +365,7 @@ function openUI() {
 }
 function closeUI() {
   if (cursorStack) {                                                              // devolve o item da mão
-    const left = invAdd(cursorStack.id, cursorStack.count);
-    if (left > 0) toast('Inventário cheio: ' + left + ' item(ns) descartado(s)');
+    if (!invAddStack(cursorStack)) toast('Inventário cheio: item descartado');
     cursorStack = null;
   }
   uiOpen = false; invEl.style.display = 'none'; hideTip(); renderCursor();

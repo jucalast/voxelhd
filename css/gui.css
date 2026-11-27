@@ -1037,3 +1037,20 @@ input.ws {
     padding: 8px
   }
 }
+
+/* barra de durabilidade das ferramentas */
+.dur {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 3px;
+  height: 4px;
+  background: #000;
+  pointer-events: none
+}
+
+.dur i {
+  display: block;
+  height: 100%;
+  font-style: normal
+}

@@ -113,6 +113,50 @@ test('greedy meshing mantém a contagem de triângulos baixa (< 8000 por chunk)'
   });
 });
 
+
+console.log('Durabilidade das ferramentas');
+test('ferramentas nascem com durabilidade cheia, por nível (madeira < diamante); outros itens não têm', () => {
+  const I = loadInventory();
+  I.invAdd(110, 1); I.invAdd(119, 1); I.invAdd(1, 5);
+  assert.strictEqual(I.inv.slots[0].dur, I.maxDur(110));
+  assert.strictEqual(I.inv.slots[1].dur, I.maxDur(119));
+  assert.ok(I.maxDur(110) < I.maxDur(119));
+  assert.strictEqual(I.inv.slots[2].dur, undefined);
+});
+test('invDamage desgasta e a ferramenta quebra exatamente ao chegar a zero', () => {
+  const I = loadInventory(); I.invAdd(110, 1);
+  const max = I.maxDur(110);
+  for (let k = 0; k < max - 1; k++) assert.strictEqual(I.invDamage(0, 1), false);
+  assert.strictEqual(I.inv.slots[0].dur, 1);
+  assert.strictEqual(I.invDamage(0, 1), true);              // quebrou
+  assert.strictEqual(I.inv.slots[0], null);
+  assert.strictEqual(I.invDamage(0, 1), false);             // slot vazio: nada acontece
+});
+test('invDamage ignora itens sem durabilidade', () => {
+  const I = loadInventory(); I.invAdd(1, 5);
+  assert.strictEqual(I.invDamage(0, 1), false);
+  assert.strictEqual(I.inv.slots[0].count, 5);
+});
+test('durabilidade sobrevive ao save e carregamento', () => {
+  const I = loadInventory(); I.invAdd(110, 1); I.invDamage(0, 7); I.invAdd(1, 3);
+  const saved = JSON.parse(JSON.stringify(I.invSerialize()));
+  const J = loadInventory(); J.invLoad(saved);
+  assert.strictEqual(J.inv.slots[0].dur, I.maxDur(110) - 7);
+  assert.strictEqual(J.inv.slots[1].dur, undefined);
+});
+test('save antigo sem durabilidade vira ferramenta nova; valor inválido é limitado', () => {
+  const I = loadInventory(); I.invLoad({ slots: [[110, 1]] });
+  assert.strictEqual(I.inv.slots[0].dur, I.maxDur(110));
+  const J = loadInventory(); J.invLoad({ slots: [[110, 1, 99999]] });
+  assert.strictEqual(J.inv.slots[0].dur, J.maxDur(110));
+});
+test('invAddStack preserva a durabilidade (não dá para "consertar" arrastando a ferramenta)', () => {
+  const I = loadInventory(); I.invAdd(110, 1); I.invDamage(0, 10);
+  const st = I.inv.slots[0]; I.inv.slots[0] = null;          // pega com o mouse
+  assert.strictEqual(I.invAddStack(st), true);
+  assert.strictEqual(I.inv.slots[0].dur, I.maxDur(110) - 10);
+});
+
 // ---------- cavernas, biomas e luz do céu ----------
 console.log('Cavernas e biomas');
 const SEA_LEVEL = 24, HH = 96;
@@ -233,7 +277,7 @@ function loadInventory() {
     const NAMES = { 1: 'a', 2: 'b', 3: 'c', 100: 'graveto', 106: 'acendedor', 110: 'picareta', 119: 'picareta2' };
     let uiOpen = false; const updateHotbar = () => {}; const renderUI = () => {};
     ${code}
-    return { inv, invAdd, invTake, invTakeSlot, invHas, invRoomFor, invSerialize, invLoad, invFindHotbar, maxStack, INV_SIZE };
+    return { inv, invAdd, invTake, invTakeSlot, invHas, invRoomFor, invSerialize, invLoad, invFindHotbar, maxStack, INV_SIZE, invDamage, invAddStack, mkStack, maxDur };
   `)();
 }
 test('pilhas até 64: soma, transborda para o próximo slot e preenche a barra primeiro', () => {
