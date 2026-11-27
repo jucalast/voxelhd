@@ -1051,24 +1051,24 @@
         const k = (id - 0.5) * 70, warm = id > 0.7 ? 14 : 0;
         return [128 + k + warm, 124 + k, 118 + k - warm, 255, 0.35 + Math.min(1, (d2 - d1) / 4) * 0.5];
       },
-      (x, y) => { // 17 tijolos: tons variados de vermelho, terracota e marrom + argamassa natural
-        const row = y >> 3, off = (row & 1) * 8, bx = (x + off) & 15, col = ((x + off) >> 4) & 3;
-        if ((y & 7) < 2 || bx < 2) {
-          const m = (H2(x, y, 80) - 0.5) * 14;
-          return [182 + m, 176 + m, 166 + m, 255, 0.06];
+      (x, y) => { // 17 tijolos: blocos grandes (4 linhas x 2 colunas), cimento cinza escuro e tons variados de vermelho/marrom
+        const row = y >> 4, off = (row & 1) * 16, bx = (x + off) & 31, col = ((x + off) >> 5) & 1;
+        if ((y & 15) < 2 || bx < 2) {
+          const m = (H2(x, y, 80) - 0.5) * 12;
+          return [74 + m, 72 + m, 76 + m, 255, 0.06];
         }
         const pal = [
-          [168, 62, 48],  // vermelho tijolo
-          [142, 54, 42],  // vermelho queimado
-          [184, 78, 52],  // terracota
-          [124, 68, 48],  // marrom avermelhado
-          [156, 86, 54],  // marrom ocre
-          [136, 48, 44]   // bordô terroso
+          [138, 62, 50],  // vermelho tijolo
+          [122, 54, 44],  // vermelho queimado
+          [148, 72, 52],  // terracota suave
+          [114, 66, 50],  // marrom avermelhado
+          [132, 74, 52],  // marrom ocre
+          [118, 48, 44]   // bordô terroso
         ];
         const base = pal[Math.floor(H2(col, row, 83) * pal.length)];
-        const v = det(x, y, 81) * 34 + (H2(x, y, 84) - 0.5) * 10;
-        const my = y & 7, rim = (my === 2 || my === 7 || bx === 2 || bx === 15) ? -12 : 0;
-        return [base[0] + v + rim, base[1] + v * 0.7 + rim, base[2] + v * 0.55 + rim, 255, 0.72 + det(x, y, 82) * 0.35 + (rim ? -0.15 : 0)];
+        const v = det(x, y, 81) * 30 + (H2(x, y, 84) - 0.5) * 8;
+        const my = y & 15, rim = (my === 2 || my === 15 || bx === 2 || bx === 31) ? -12 : 0;
+        return [base[0] + v + rim, base[1] + v * 0.7 + rim, base[2] + v * 0.55 + rim, 255, 0.74 + det(x, y, 82) * 0.35 + (rim ? -0.15 : 0)];
       },
       (x, y) => { // 18 estante: moldura chanfrada, nicho fundo e livros com lombadas detalhadas
         if (y < 6 || y > 57 || (y >= 28 && y <= 35) || x < 3 || x > 60) {
@@ -1280,12 +1280,12 @@ vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0
 uniform float uSeed;
 uniform float uCold;
 vec3 grade(vec3 c){
-  c = aces(c * 1.04);
+  c = aces(c * 1.02);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = max(mix(vec3(l), c, mix(1.15, 0.92, uCold)), 0.0);                         // dias frios mais sóbrios e limpos
-  vec3 tint = mix(vec3(0.97, 0.99, 1.05), vec3(0.98, 1.00, 1.02), smoothstep(0.12, 0.78, l));
+  c = max(mix(vec3(l), c, mix(0.94, 0.80, uCold)), 0.0);                         // saturação equilibrada e natural
+  vec3 tint = mix(vec3(0.97, 0.99, 1.04), vec3(0.99, 1.00, 1.01), smoothstep(0.12, 0.78, l));
   c *= mix(tint, vec3(0.88, 0.95, 1.06), uCold * 0.55);
-  c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.18;
+  c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.26;
   c = clamp(c, 0.0, 1.0);
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.10);
   float g = fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453);
@@ -1434,29 +1434,31 @@ void main(){
   vec3 amb = mix(uAmbG, uAmbS, N.y * 0.5 + 0.5) * vAO * cav;
   vec3 trans = (abs(lay - 7.0) < 0.5) ? uLCol * 0.30 * max(-ndg, 0.0) * mix(0.5, 1.0, vAO) : vec3(0.0);  // luz atravessando as folhas
   vec3 col = alb * (direct + trans + amb);
-  if (abs(lay - 21.0) < 0.5) {                                                                            // fornalha: chamas animadas subindo
+  if (abs(lay - 21.0) < 0.5) {                                                                            // fornalha: fogo em pixels
     float ember = smoothstep(0.08, 0.38, alb.r - alb.b * 1.25);
     if (ember > 0.01) {
-      vec2 fuv = fract(uv);
-      float fy = clamp((0.86 - fuv.y) / 0.36, 0.0, 1.0);
-      float fx = (fuv.x - 0.5) * 4.0;
-      float wv = sin(fuv.x * 26.0 + uTime * 8.0) * 0.16 + sin(fuv.x * 44.0 - uTime * 13.0 + fuv.y * 16.0) * 0.12 + cos(uTime * 6.0 + fuv.y * 24.0) * 0.10;
-      float fl = clamp((1.0 - fy * 1.15 - fx * fx * 0.40) + wv, 0.0, 1.0);
-      vec3 fcol = mix(vec3(0.45, 0.06, 0.02), vec3(1.0, 0.34, 0.04), smoothstep(0.15, 0.52, fl));
-      fcol = mix(fcol, vec3(1.0, 0.92, 0.42), smoothstep(0.52, 0.88, fl));
-      col = mix(col, fcol * (1.8 + 0.5 * sin(uTime * 11.0 + fuv.x * 9.0)), ember);
+      vec2 puv = (floor(fract(uv) * 32.0) + 0.5) / 32.0;
+      float t8 = floor(uTime * 9.0) / 9.0;
+      float fy = clamp((0.86 - puv.y) / 0.36, 0.0, 1.0);
+      float fx = (puv.x - 0.5) * 4.0;
+      float wv = sin(puv.x * 26.0 + t8 * 8.0) * 0.16 + sin(puv.x * 44.0 - t8 * 13.0 + puv.y * 16.0) * 0.12 + cos(t8 * 6.0 + puv.y * 24.0) * 0.10;
+      float fl = floor(clamp((1.0 - fy * 1.15 - fx * fx * 0.40) + wv, 0.0, 1.0) * 4.0) / 4.0;
+      vec3 fcol = mix(vec3(0.45, 0.06, 0.02), vec3(1.0, 0.36, 0.04), step(0.24, fl));
+      fcol = mix(fcol, vec3(1.0, 0.92, 0.42), step(0.65, fl));
+      col = mix(col, fcol * (1.8 + 0.4 * sin(t8 * 11.0 + puv.x * 9.0)), ember);
     }
   }
   if (lay > 31.5 && lay < 32.5) col += alb * (2.1 + 0.35 * sin(uTime * 6.0 + vRel.x * 2.0 + vRel.z * 2.0)); // lanterna emissiva pulsante
-  if (lay > 32.5) {                                                                                       // fogueira: chamas vivas dançando
-    vec2 fuv = fract(uv);
+  if (lay > 32.5) {                                                                                       // fogueira: chamas em pixels
+    vec2 puv = (floor(fract(uv) * 32.0) + 0.5) / 32.0;
+    float t8 = floor(uTime * 9.0) / 9.0;
     float fireZone = smoothstep(0.10, 0.35, alb.r - alb.b * 1.2);
-    float wv = sin(fuv.x * 22.0 + uTime * 9.0) * 0.14 + sin(fuv.x * 38.0 - uTime * 13.0 + fuv.y * 15.0) * 0.10;
-    float fy = clamp((0.88 - fuv.y) / 0.72, 0.0, 1.0);
-    float fl = clamp((1.0 - fy * 1.05 - abs(fuv.x - 0.5) * 1.9) + wv, 0.0, 1.0);
-    vec3 fcol = mix(vec3(0.75, 0.14, 0.02), vec3(1.0, 0.45, 0.05), smoothstep(0.15, 0.55, fl));
-    fcol = mix(fcol, vec3(1.0, 0.94, 0.45), smoothstep(0.55, 0.90, fl));
-    col = mix(col, fcol * (2.2 + 0.5 * sin(uTime * 12.0 + fuv.x * 8.0)), fireZone);
+    float wv = sin(puv.x * 22.0 + t8 * 9.0) * 0.14 + sin(puv.x * 38.0 - t8 * 13.0 + puv.y * 15.0) * 0.10;
+    float fy = clamp((0.88 - puv.y) / 0.72, 0.0, 1.0);
+    float fl = floor(clamp((1.0 - fy * 1.05 - abs(puv.x - 0.5) * 1.9) + wv, 0.0, 1.0) * 4.0) / 4.0;
+    vec3 fcol = mix(vec3(0.75, 0.14, 0.02), vec3(1.0, 0.46, 0.05), step(0.24, fl));
+    fcol = mix(fcol, vec3(1.0, 0.94, 0.45), step(0.65, fl));
+    col = mix(col, fcol * (2.0 + 0.4 * sin(t8 * 12.0 + puv.x * 8.0)), fireZone);
   }
   for (int i = 0; i < 8; i++) {                                                                           // luz dinâmica de fogo e lanternas
     if (i >= uLightN) break;
@@ -1570,10 +1572,11 @@ precision highp float; in vec2 vQ; uniform float uAlpha; uniform vec3 uCol; out 
 ${GLSL_COMMON}
 ${GLSL_GRADE}
 void main(){
-  float d = length(vQ);
-  float a = smoothstep(1.0, 0.2, d) * uAlpha;
-  if (a < 0.01) discard;
-  o = vec4(grade(uCol), a);
+  vec2 pq = (floor(vQ * 3.5) + 0.5) / 3.5;                                       // fumaça e faíscas em pixels nítidos
+  float d = length(pq);
+  if (d > 0.85) discard;
+  float shade = 0.9 + 0.1 * fract(sin(dot(pq, vec2(12.9898, 78.233))) * 43758.5453);
+  o = vec4(grade(uCol * shade), uAlpha * (1.0 - d * 0.45));
 }`);
 
     const UW = uniforms(progWorld, ['uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uTime', 'uSeed', 'uCold', 'uWind', 'uLights', 'uLightN']);
