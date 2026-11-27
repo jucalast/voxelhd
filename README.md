@@ -1,0 +1,91 @@
+# VoxelHD
+
+Jogo voxel estilo Minecraft que roda no navegador, em **WebGL2 puro** (sem engine, sem dependências).
+Texturas 32×32 (o dobro do original) com relevo real, sombras, ciclo dia/noite, clima, vegetação ao vento,
+inventário com fabricação e mundos salvos no próprio navegador.
+
+## Como rodar
+
+- **Online:** o deploy está no GitHub Pages deste repositório.
+- **Local:** `npm start` (ou `python -m http.server 8080`) e acesse `http://localhost:8080`. Como os scripts são clássicos
+  e o worker vai em `Blob`, abrir o `index.html` com duplo clique também deve funcionar na maioria dos navegadores.
+
+Requer um navegador com WebGL2 (Chrome, Edge, Firefox, Safari recentes).
+
+## Controles
+
+| Ação | Tecla / gesto |
+|---|---|
+| Mover / correr / pular | `WASD` / `Shift` / `Espaço` |
+| Voar | `F` (Espaço sobe, Shift desce) |
+| Quebrar / colocar | segurar clique esquerdo / clique direito |
+| Escolher item | `1`–`9` ou roda do mouse |
+| Inventário e fabricação | `E` |
+| Modo criativo ↔ sobrevivência | `G` |
+| Clima | `C` |
+| Tempo: pausar / +1 h | `T` / `Y` |
+| Sombras / HUD / som | `B` / `H` / `M` |
+| **Qualidade** (Auto → Baixa → Média → Alta) | `O` (ou botões no menu) |
+| Distância / campo de visão | `+` `−` / `,` `.` |
+
+No celular: joystick virtual, arrastar a tela para olhar e botões de ação.
+
+## Qualidade e desempenho
+
+O menu tem **Auto / Baixa / Média / Alta**. Cada preset ajusta resolução de render, tamanho do mapa de sombras,
+passos do parallax, autossombra e distância de renderização. No modo **Auto** o jogo escolhe o preset pelo
+aparelho e **reduz a resolução em tempo real** se o FPS cair abaixo de 40 (e devolve quando há folga).
+A escolha fica salva no navegador.
+
+Medido em um notebook de 4 núcleos (1366×591), em ms por quadro: Alta ≈ 12, Média ≈ 9, Baixa ≈ 6.
+O custo é dominado por pixels, por isso a resolução dinâmica é a principal alavanca.
+
+Arquitetura de desempenho: geração de terreno e malha em **Web Workers**, *greedy meshing* com AO embutido,
+vértice de 8 bytes, *texture array*, *frustum culling* por seção, *streaming* de chunks, origem flutuante,
+mapa de sombras reaproveitado entre quadros e buffers reutilizados (sem alocação por quadro).
+
+## Estrutura do projeto
+
+```
+index.html          marcação da página e ordem de carregamento dos scripts
+css/style.css       estilos (HUD, menu, inventário, toque, erro)
+js/
+  errors.js         captura de erros globais (mostra mensagem em vez de tela preta)
+  config.js         constantes do mundo e tabela de blocos (BLK)
+  worker.js         Web Worker: terreno + greedy meshing (serializado em Blob)
+  textures.js       texturas procedurais 32px + mapas de normal/altura
+  mathutil.js       matrizes e vetores
+  gl.js             contexto WebGL2, compilação de shaders, perda de contexto
+  shaders.js        GLSL e programas (mundo, sombra, água, céu, fumaça)
+  gl-resources.js   texturas na GPU, mapa de sombras, VAOs auxiliares
+  workers-pool.js   pool de workers
+  world.js          chunks, streaming, malhas
+  audio.js          som sintetizado (Web Audio)
+  items.js          itens, ferramentas, receitas, inventário, ícones
+  ui.js             hotbar, avisos, UI de inventário/fabricação
+  player.js         física, colisão, raycast
+  storage.js        menu, mundos salvos (IndexedDB), autosave
+  input.js          teclado/mouse/toque, clima, quebrar e colocar
+  settings.js       presets de qualidade e resolução dinâmica
+  sky.js            céu e iluminação
+  camera.js         frustum culling e matriz de luz
+  main.js           loop principal de renderização
+tests/run.js        testes (estrutura do projeto + worker)
+```
+
+Os scripts são clássicos (sem `import`) e compartilham o escopo global na ordem do `index.html`, o que evita as
+restrições de módulos ES em `file://`. O worker é serializado em `Blob` pelo mesmo motivo.
+
+## Testes
+
+```
+npm test        # ou: node tests/run.js
+```
+
+Verificam que todos os módulos carregam na ordem certa, que a geração de terreno é determinística e usa
+apenas blocos conhecidos, e que os buffers de malha são consistentes (índices dentro do limite, vértices de 8 bytes).
+
+## Saves
+
+Os mundos ficam no IndexedDB do navegador (várias seeds/mundos). Há autosave periódico e ao fechar/ocultar a aba.
+O formato tem campo de versão (`v`) para permitir migrações futuras.

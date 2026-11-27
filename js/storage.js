@@ -51,6 +51,7 @@ function snapshotWorld() {
   const ed = [];
   for (const [k, m] of edits) if (m.size) ed.push([k, [...m.entries()]]);
   currentWorld.updatedAt = Date.now();
+  currentWorld.v = 2;   // versao do formato de save
   currentWorld.player = ready ? { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, fly: P.fly } : currentWorld.player;
   currentWorld.inv = { order: [...inv.order], n: { ...inv.n } };
   currentWorld.sel = sel;

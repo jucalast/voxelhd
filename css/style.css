@@ -833,3 +833,75 @@ body.flying #t-down {
     right: 14px
   }
 }
+
+/* seletor de qualidade (menu) */
+#quality-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(28, 19, 11, .9);
+  border: 2px solid #ffe0b040;
+  border-radius: 12px;
+  padding: 6px 10px;
+  cursor: default;
+  font-size: 13px;
+  color: #e6dccb
+}
+
+#quality-box button {
+  background: #ffe0b01f;
+  border: 1px solid #ffe0b04d;
+  color: #fff;
+  border-radius: 8px;
+  padding: 5px 11px;
+  cursor: pointer;
+  font: inherit
+}
+
+#quality-box button:hover {
+  background: #ffe0b03d
+}
+
+#quality-box button.on {
+  background: #ffd98a;
+  color: #2a1a08;
+  font-weight: 700
+}
+
+/* tela de erro fatal (js/errors.js) */
+#fatal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(14, 8, 4, .95);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center
+}
+
+#fatal pre {
+  max-width: min(720px, 92vw);
+  max-height: 30vh;
+  overflow: auto;
+  text-align: left;
+  background: #0006;
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: text
+}
+
+#fatal button {
+  background: #ffd98a;
+  color: #2a1a08;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 22px;
+  font: 700 15px system-ui;
+  cursor: pointer
+}

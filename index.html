@@ -38,6 +38,9 @@
     <h1>VoxelHD</h1>
     <p id="status">Carregando mundos…</p>
     <button id="btn-play" disabled>▶ Jogar</button>
+    <div id="quality-box"><span>Qualidade</span>
+      <button data-q="auto">Auto</button><button data-q="low">Baixa</button><button data-q="med">Média</button><button data-q="high">Alta</button>
+    </div>
     <div id="worlds-box">
       <div class="w-new">
         <input class="wn" id="w-name" placeholder="Nome do novo mundo" maxlength="28">
@@ -49,13 +52,14 @@
     </div>
     <p class="hint-pc"><b>WASD</b> mover · <b>Espaço</b> pular · <b>Shift</b> correr · <b>F</b> voar<br>
       <b>Segurar clique esq.</b> quebrar · <b>Clique dir.</b> colocar · <b>1-9 / roda</b> escolher item<br>
-      <b>E</b> inventário e fabricação · <b>G</b> modo criativo/sobrevivência · <b>C</b> clima<br>
+      <b>E</b> inventário e fabricação · <b>G</b> modo criativo/sobrevivência · <b>C</b> clima · <b>O</b> qualidade<br>
       <b>T</b> pausa o tempo · <b>Y</b> +1h · <b>B</b> sombras · <b>H</b> esconde HUD · <b>M</b> som · <b>+ / −</b>
       distância · <b>, / .</b> FOV
     </p>
     <p class="hint-touch"><b>Joystick</b> andar/correr · <b>Arraste a tela</b> olhar · <b>Toque nos blocos da barra</b> trocar item</p>
   </div>
 
+  <script src="js/errors.js"></script>
   <script src="js/config.js"></script>
   <script src="js/worker.js"></script>
   <script src="js/textures.js"></script>
@@ -71,6 +75,7 @@
   <script src="js/player.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/input.js"></script>
+  <script src="js/settings.js"></script>
   <script src="js/sky.js"></script>
   <script src="js/camera.js"></script>
   <script src="js/main.js"></script>

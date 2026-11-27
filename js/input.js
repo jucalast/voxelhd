@@ -52,6 +52,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') openUI();
   if (e.code === 'KeyG') { creative = !creative; toast(creative ? 'Modo criativo' : 'Modo sobrevivência'); updateHotbar(); }
   if (e.code === 'KeyC') cycleWeather();
+  if (e.code === 'KeyO') cycleQuality();
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) setSel(n - 1); }
   if (e.code === 'Equal' || e.code === 'NumpadAdd') R = Math.min(20, R + 1);

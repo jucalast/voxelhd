@@ -2,13 +2,16 @@
 /* main.js — Loop principal de renderização */
 const dbg = document.getElementById('dbg'), waterEl = document.getElementById('water');
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 0, lastDbg = 0, tris = 0, drawn = 0, gameTime = 0;
-const PLANT_R2 = 78 * 78;
+// buffers reutilizados a cada quadro (evita coleta de lixo em maquinas fracas)
+const _V = new Float32Array(16), _Pm = new Float32Array(16), _VP = new Float32Array(16);
+const _LVP = new Float32Array(16), _lastLVP = new Float32Array(16), _vis = [];
+let shFrames = 99, shLastRev = -1, shEx = 0, shEy = 0, shEz = 0;   // estado do mapa de sombras reaproveitado
 updateHotbar();
 
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
-  fpsAcc += dt; fpsN++; if (fpsAcc >= 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+  fpsAcc += dt; fpsN++; if (fpsAcc >= 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; adaptQuality(fps); }
   gameTime += dt;
   if (!dayPaused && locked) {
     timeA += dt * Math.PI * 2 / 720;
@@ -59,16 +62,18 @@ function frame(now) {
   }
 
   // ---- câmera ----
-  const W = canvas.clientWidth, Hh = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (canvas.width !== (W * dpr | 0) || canvas.height !== (Hh * dpr | 0)) { canvas.width = W * dpr | 0; canvas.height = Hh * dpr | 0; }
+  const W = canvas.clientWidth, Hh = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2) * Q.scale;   // Q.scale = resolucao dinamica / preset
+  const cw = Math.max(1, W * dpr | 0), ch2 = Math.max(1, Hh * dpr | 0);
+  if (canvas.width !== cw || canvas.height !== ch2) { canvas.width = cw; canvas.height = ch2; }
   fovCur += ((fovBase + sprintAmt * 7) - fovCur) * Math.min(1, dt * 10);
   const cp = Math.cos(P.pitch), sp = Math.sin(P.pitch), sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
   const fx = -sy * cp, fy = sp, fz = -cy * cp;
   const sx = cy, sz = -sy;
   const ux = -sz * fy, uy = sz * fx - sx * fz, uz = sx * fy;
-  const V = new Float32Array([sx, ux, -fx, 0, 0, uy, -fy, 0, sz, uz, -fz, 0, 0, 0, 0, 1]);
+  _V[0] = sx; _V[1] = ux; _V[2] = -fx; _V[3] = 0; _V[4] = 0; _V[5] = uy; _V[6] = -fy; _V[7] = 0;
+  _V[8] = sz; _V[9] = uz; _V[10] = -fz; _V[11] = 0; _V[12] = 0; _V[13] = 0; _V[14] = 0; _V[15] = 1;
   const aspect = canvas.width / canvas.height, fovR = fovCur * Math.PI / 180;
-  const VP = mul(perspective(fovR, aspect, 0.1, 700), V);
+  const VP = mul(perspective(fovR, aspect, 0.1, 700, _Pm), _V, _VP);
   extractPlanes(VP);
   const bob = Math.sin(bobPhase * 2) * 0.028 * bobAmp;
   const ex = P.x, ey = P.y + EYE + stepOff + bob, ez = P.z;
@@ -84,12 +89,18 @@ function frame(now) {
     const l = 0.15 + 0.85 * (1 - S.night);
     fogC = [0.02 * l + 0.004, 0.12 * l + 0.01, 0.2 * l + 0.02]; fogS = fogC; fogNear = 0; fogFar = 26;
   } else fogNear = fogFar * (0.66 - rainAmt * 0.22);
-  const LVP = lightMatrix(S.L, ex, ey, ez);
+  const LVP = lightMatrix(S.L, ex, ey, ez, _LVP);
   const useShadow = shadowsOn && !under && (S.LCol[0] + S.LCol[1] + S.LCol[2]) > 0.05 && rainAmt < 0.75;
 
   // ---- passe de sombras (plantas não projetam sombra) ----
   const secR2 = (SHADOW_R * 1.45 + 14) * (SHADOW_R * 1.45 + 14);
+  // o mapa so e redesenhado a cada N quadros, ou quando a geometria muda; entre um e outro e reaproveitado
+  let drawShadow = false;
   if (useShadow) {
+    shFrames++;
+    if (shFrames >= Q.shadowEvery || worldRev !== shLastRev || shDirty) { drawShadow = true; shFrames = 0; shLastRev = worldRev; shDirty = false; }
+  }
+  if (drawShadow) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo);
     gl.viewport(0, 0, SM, SM);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -112,6 +123,7 @@ function frame(now) {
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    _lastLVP.set(LVP); shEx = ex; shEy = ey; shEz = ez;
   }
 
   // ---- cena principal ----
@@ -160,7 +172,9 @@ function frame(now) {
 
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
   gl.useProgram(progWorld);
-  gl.uniformMatrix4fv(UW.uVP, false, VP); gl.uniformMatrix4fv(UW.uLVP, false, LVP);
+  gl.uniformMatrix4fv(UW.uVP, false, VP); gl.uniformMatrix4fv(UW.uLVP, false, _lastLVP);
+  gl.uniform3f(UW.uShOff, ex - shEx, ey - shEy, ez - shEz);
+  gl.uniform4f(UW.uPom, Q.pomMax, Q.pomMin, Q.pomDist, Q.selfSteps);
   gl.uniform3fv(UW.uL, S.L); gl.uniform3fv(UW.uLCol, S.LCol); gl.uniform3fv(UW.uAmbS, S.ambS); gl.uniform3fv(UW.uAmbG, S.ambG);
   gl.uniform3fv(UW.uFogC, fogC); gl.uniform3fv(UW.uFogS, fogS); gl.uniform3fv(UW.uSun, S.sun);
   gl.uniform2f(UW.uFogR, fogNear, fogFar); gl.uniform2f(UW.uEyeXZ, ex, ez);
@@ -171,7 +185,8 @@ function frame(now) {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(UW.uShadow, 1);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, texN); gl.uniform1i(UW.uNorm, 2);
   tris = 0; drawn = 0;
-  const vis = [];
+  const vis = _vis; vis.length = 0;
+  const plantR2 = Q.plantR * Q.plantR;
   for (const ch of chunks.values()) {
     if (!ch.secs.length) continue;
     const ox = ch.cx * 16 - ex, oz = ch.cz * 16 - ez;
@@ -191,7 +206,7 @@ function frame(now) {
   for (let i = 0; i < vis.length; i += 4) {
     const s = vis[i]; if (!s.pvao) continue;
     const ox = vis[i + 1], oz = vis[i + 3];
-    if ((ox + 8) * (ox + 8) + (oz + 8) * (oz + 8) > PLANT_R2) continue;
+    if ((ox + 8) * (ox + 8) + (oz + 8) * (oz + 8) > plantR2) continue;
     gl.uniform3f(UW.uOff, ox, vis[i + 2], oz);
     gl.bindVertexArray(s.pvao);
     gl.drawElements(gl.TRIANGLES, s.pcount, gl.UNSIGNED_INT, 0);
@@ -344,7 +359,7 @@ function frame(now) {
       '\nXYZ ' + P.x.toFixed(1) + ' ' + P.y.toFixed(1) + ' ' + P.z.toFixed(1) +
       '\nChunks ' + loaded + ' (malha ' + meshed + ')  Dist ' + R + '  FOV ' + fovBase +
       '\nSeções ' + drawn + '  Triângulos ' + (tris | 0).toLocaleString() +
-      '\nSombras ' + (useShadow ? 'on' : 'off') + '  Workers ' + NW + '  Fila ' + inflight + (P.fly ? '\nVOANDO' : '');
+      '\nQualidade ' + Q.tag + ' · res ' + Math.round(Q.scale * 100) + '%\nSombras ' + (useShadow ? 'on' : 'off') + '  Workers ' + NW + '  Fila ' + inflight + (P.fly ? '\nVOANDO' : '');
   }
 }
 requestAnimationFrame(frame);

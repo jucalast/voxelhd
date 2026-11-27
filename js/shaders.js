@@ -27,7 +27,7 @@ const WORLD_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 aPos;
 layout(location=1) in vec4 aData;
-uniform mat4 uVP; uniform mat4 uLVP; uniform vec3 uOff; uniform vec3 uL; uniform vec2 uEyeXZ; uniform float uTime; uniform float uWind;
+uniform mat4 uVP; uniform mat4 uLVP; uniform vec3 uOff; uniform vec3 uL; uniform vec2 uEyeXZ; uniform float uTime; uniform float uWind; uniform vec3 uShOff;
 out vec2 vUV; flat out float vLayer; flat out int vFace; out float vAO; out vec3 vRel; out vec4 vSh;
 ${GLSL_COMMON}
 void main(){
@@ -62,12 +62,12 @@ lp += vec3(gust * 0.036 + leaf * 0.014, leaf * 0.018, gust * 0.028 + cos(uTime *
   gl_Position = uVP * vec4(p, 1.0);
   vUV = vec2(aData.x, -aData.y); vLayer = lay; vFace = f; vAO = ao; vRel = p;
   float nl = clamp(dot(NRM[f], uL), 0.0, 1.0), slope = sqrt(1.0 - nl * nl);
-  vSh = uLVP * vec4(p + NRM[f] * (0.06 + 0.22 * slope), 1.0);
+  vSh = uLVP * vec4(p + uShOff + NRM[f] * (0.06 + 0.22 * slope), 1.0);   // uShOff: deslocamento da camera desde que o mapa foi desenhado
 }`;
 const progWorld = program(WORLD_VS, `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow;
 uniform sampler2DArray uTex, uNorm; uniform sampler2DShadow uShadow;
-uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime;
+uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime; uniform vec4 uPom; // uPom = passos max, passos min, distancia, passos autossombra
 uniform vec4 uLights[8]; uniform int uLightN;
 in vec2 vUV; flat in float vLayer; flat in int vFace; in float vAO; in vec3 vRel; in vec4 vSh;
 out vec4 o;
@@ -102,12 +102,12 @@ void main(){
   vec3 Vw = -vRel / max(dist, 0.001);
   vec3 Vt = vec3(dot(Vw, Tt), -dot(Vw, Bt), max(dot(Vw, Ng), 0.2));
   vec2 dx = dFdx(vUV), dy = dFdy(vUV);
-  float amp = plant ? 0.0 : pomScale(lay) * (1.0 - smoothstep(14.0, 30.0, dist)) * smoothstep(0.08, 0.40, dot(Vw, Ng));
+  float amp = (plant || uPom.x < 1.0) ? 0.0 : pomScale(lay) * (1.0 - smoothstep(uPom.z * 0.45, uPom.z, dist)) * smoothstep(0.08, 0.40, dot(Vw, Ng));
   vec2 uv = vUV;
   // ---- Parallax Occlusion Mapping ----
   if (amp > 0.004) {
 const int MAXS = 32;
-int ns = int(mix(32.0, 12.0, clamp(Vt.z, 0.0, 1.0)));
+int ns = max(int(mix(uPom.x, uPom.y, clamp(Vt.z, 0.0, 1.0))), 1);
 float ld = 1.0 / float(ns);
 vec2 dUV = Vt.xy / Vt.z * amp * ld;
 float d = 0.0; vec2 cuv = vUV;
@@ -146,12 +146,13 @@ alb *= mix(vec3(1.0), tint, m);
   float ndg = dot(Ng, uL);
   float facing = plant ? 1.0 : smoothstep(-0.02, 0.10, ndg);
   float sh2 = 1.0;
-  if (amp > 0.004 && ndg > 0.05) {
+  if (amp > 0.004 && ndg > 0.05 && uPom.w > 0.5) {
 vec3 Lt = vec3(dot(uL, Tt), -dot(uL, Bt), ndg);
 vec2 stp = Lt.xy / max(Lt.z, 0.4) * amp;
 float h0 = nm.a, occ = 1.0;
 for (int i = 1; i <= 8; i++) {
-  float r = h0 + 0.06 + (1.0 - h0) * (float(i) / 8.0);
+  if (float(i) > uPom.w) break;
+  float r = h0 + 0.06 + (1.0 - h0) * (float(i) / uPom.w);
   float hh = textureGrad(uNorm, vec3(uv + stp * (r - h0), lay), dx, dy).a;
   occ = min(occ, 1.0 - clamp((hh - r - 0.04) * 3.0, 0.0, 1.0) * 0.7);
 }
@@ -308,7 +309,7 @@ void main(){
   o = vec4(grade(uCol * shade), uAlpha * (1.0 - d * 0.45));
 }`);
 
-const UW = uniforms(progWorld, ['uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uTime', 'uSeed', 'uCold', 'uWind', 'uLights', 'uLightN']);
+const UW = uniforms(progWorld, ['uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uPom', 'uShOff', 'uTime', 'uSeed', 'uCold', 'uWind', 'uLights', 'uLightN']);
 const US = uniforms(progShadow, ['uLVP', 'uOff', 'uTex']);
 const UT = uniforms(progWater, ['uVP', 'uLVP', 'uOff', 'uL', 'uLCol', 'uAmbS', 'uFogC', 'uFogS', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uFogR', 'uEyeXZ', 'uTime', 'uSeed', 'uCold', 'uWind']);
 const UK = uniforms(progSky, ['uF', 'uR', 'uU', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uAmbS', 'uTan', 'uAsp', 'uNight', 'uTime', 'uEyeY', 'uCloudH', 'uEyeXZ', 'uSeed', 'uCold']);

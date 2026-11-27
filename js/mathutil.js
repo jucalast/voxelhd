@@ -3,13 +3,13 @@
 /* ---------------------------------------------------------------------
    Matemática
    --------------------------------------------------------------------- */
-function perspective(fovy, asp, n, f) {
-  const t = 1 / Math.tan(fovy / 2), o = new Float32Array(16);
+function perspective(fovy, asp, n, f, out) {
+  const t = 1 / Math.tan(fovy / 2), o = out || new Float32Array(16);
   o[0] = t / asp; o[5] = t; o[10] = (f + n) / (n - f); o[11] = -1; o[14] = 2 * f * n / (n - f);
   return o;
 }
-function mul(a, b) {
-  const o = new Float32Array(16);
+function mul(a, b, out) {
+  const o = out || new Float32Array(16); // 'out' nao pode ser a nem b
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
     o[c * 4 + r] = s;

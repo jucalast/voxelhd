@@ -17,13 +17,13 @@ function boxVisible(x, y, z, s) {
   }
   return true;
 }
-function lightMatrix(L, ex, ey, ez) {
+function lightMatrix(L, ex, ey, ez, out) {
   const up0 = Math.abs(L[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0];
   const r = norm3(cross3(up0, L)), u = cross3(L, r);
   const texel = 2 * SHADOW_R / SM;
   const exl = ex * r[0] + ey * r[1] + ez * r[2], eyl = ex * u[0] + ey * u[1] + ez * u[2];
   const fx = exl - Math.round(exl / texel) * texel, fy = eyl - Math.round(eyl / texel) * texel;
-  const S = SHADOW_R, D = SHADOW_D, m = new Float32Array(16);
+  const S = SHADOW_R, D = SHADOW_D, m = out || new Float32Array(16);
   m[0] = r[0] / S; m[4] = r[1] / S; m[8] = r[2] / S; m[12] = fx / S;
   m[1] = u[0] / S; m[5] = u[1] / S; m[9] = u[2] / S; m[13] = fy / S;
   m[2] = -L[0] / D; m[6] = -L[1] / D; m[10] = -L[2] / D; m[14] = 0;

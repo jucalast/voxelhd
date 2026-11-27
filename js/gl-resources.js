@@ -16,22 +16,28 @@ function makeArray(fmt, pixels, smooth) {
 const tex = makeArray(gl.SRGB8_ALPHA8, tilePixels, false);
 const texN = makeArray(gl.RGBA8, tileNormals, true);
 
-// shadow map
-const SM = 2048, SHADOW_R = 64, SHADOW_D = 200;
-const shTex = gl.createTexture();
-gl.bindTexture(gl.TEXTURE_2D, shTex);
-gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+// mapa de sombras (tamanho muda com a qualidade; ver settings.js)
+let SM = 2048, shTex = null, shDirty = true;
+const SHADOW_R = 64, SHADOW_D = 200;
 const shFbo = gl.createFramebuffer();
-gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo);
-gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0);
-gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
-gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+function allocShadow(size) {
+  if (shTex) gl.deleteTexture(shTex);
+  SM = size; shDirty = true;
+  shTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, shTex);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0);
+  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+allocShadow(SM);
 
 // cubo de seleção
 const lineVAO = gl.createVertexArray(); gl.bindVertexArray(lineVAO);

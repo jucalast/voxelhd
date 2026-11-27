@@ -16,7 +16,9 @@ function getBlock(x, y, z) {
   if (!ch || !ch.data) return -1;
   return ch.data[(y * 16 + (z & 15)) * 16 + (x & 15)];
 }
+let worldRev = 0;   // sobe a cada mudanca de geometria (edicao/malha nova) para refazer o mapa de sombras
 function setBlock(x, y, z, id) {
+  worldRev++;
   const cx = x >> 4, cz = z >> 4, k = key(cx, cz), ch = chunks.get(k);
   if (!ch || !ch.data || y < 1 || y >= H) return;
   const lx = x & 15, lz = z & 15, idx = (y * 16 + lz) * 16 + lx;
@@ -70,6 +72,7 @@ function makeVAO(vtx, idx) {
   return [vao, vbo, ibo];
 }
 function uploadMesh(ch, secs) {
+  worldRev++;
   freeSections(ch);
   for (const s of secs) {
     const o = { y0: s.sy * 16, count: s.n, wcount: s.wn, pcount: s.pn };
@@ -113,8 +116,9 @@ function schedule(pcx, pcz) {
 }
 function processResults(budgetMs) {
   const t0 = performance.now();
-  while (results.length && performance.now() - t0 < budgetMs) {
-    const m = results.shift();
+  let ri = 0;
+  while (ri < results.length && performance.now() - t0 < budgetMs) {
+    const m = results[ri++];
     inflight--;
     const ch = chunks.get(m.k);
     if (!ch || ch.id !== m.id) continue;
@@ -124,4 +128,5 @@ function processResults(budgetMs) {
       if (e) e.forEach((id, idx) => { ch.data[idx] = id; });
     } else if (m.ver === ch.ver) { uploadMesh(ch, m.secs); ch.meshVer = m.ver; }
   }
+  if (ri) results.splice(0, ri);   // um unico splice em vez de shift() por item
 }
