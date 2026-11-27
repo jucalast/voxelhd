@@ -168,6 +168,23 @@
   white-space: nowrap
 }
 
+#gadget {
+  position: fixed;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  font: 800 15px var(--font);
+  color: #fff;
+  text-shadow: 2px 2px 0 #000;
+  background: rgba(30, 22, 14, .55);
+  border: 2px solid rgba(255, 220, 150, .35);
+  padding: 4px 12px;
+  display: none;
+  pointer-events: none;
+  z-index: 10;
+  white-space: nowrap
+}
+
 #item-name.show {
   opacity: 1
 }

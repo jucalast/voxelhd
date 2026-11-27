@@ -13,12 +13,19 @@ const NAMES = {
   106: 'Acendedor manual', 107: 'Carne crua', 108: 'Carne assada', 109: 'Pena',
   110: 'Picareta de madeira', 111: 'Picareta de pedra', 112: 'Picareta de ferro', 113: 'Machado de madeira', 114: 'Machado de pedra',
   115: 'Machado de ferro', 116: 'Pá de madeira', 117: 'Pá de pedra', 118: 'Pá de ferro', 119: 'Picareta de diamante',
-  120: 'Chave dourada', 121: 'Taça de ouro', 122: 'Coroa real'
+  120: 'Chave dourada', 121: 'Taça de ouro', 122: 'Coroa real',
+  123: 'Espada de madeira', 124: 'Espada de pedra', 125: 'Espada de ferro', 126: 'Espada de diamante',
+  127: 'Bússola', 128: 'Relógio', 129: 'Balde', 130: 'Balde com água'
 };
+// lajes e escadas (ids 42..89): nomes e propriedades herdados do material
+const PART_LABEL = ['tábuas', 'pedregulho', 'tijolos de pedra', 'mármore', 'mogno', 'tijolos', 'ardósia', 'arenito'];
+const PART_CANON = (id) => { const k = (id - PART0) % 6; return id - k + (k >= 2 ? 2 : 0); };   // item que o bloco solta
+for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) NAMES[PART0 + m * 6 + k] = (k < 2 ? 'Laje de ' : 'Escada de ') + PART_LABEL[m];
 const TOOL = {
   110: { k: 'pick', t: 1 }, 111: { k: 'pick', t: 2 }, 112: { k: 'pick', t: 3 }, 119: { k: 'pick', t: 4 },
   113: { k: 'axe', t: 1 }, 114: { k: 'axe', t: 2 }, 115: { k: 'axe', t: 3 },
-  116: { k: 'shovel', t: 1 }, 117: { k: 'shovel', t: 2 }, 118: { k: 'shovel', t: 3 }
+  116: { k: 'shovel', t: 1 }, 117: { k: 'shovel', t: 2 }, 118: { k: 'shovel', t: 3 },
+  123: { k: 'sword', t: 1 }, 124: { k: 'sword', t: 2 }, 125: { k: 'sword', t: 3 }, 126: { k: 'sword', t: 4 }
 };
 const TOOL_SPEED = [1, 2.5, 4, 6.5, 10];
 const HARD = {
@@ -32,9 +39,14 @@ const BEST_TOOL = {
   33: 'pick', 34: 'pick', 35: 'pick', 37: 'pick', 38: 'pick', 39: 'pick', 40: 'axe'
 };
 const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1, 33: 1, 34: 1, 35: 1, 37: 3, 38: 2, 39: 3 };
+for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) {   // dureza/ferramenta/nível iguais aos do material
+  const id = PART0 + m * 6 + k, mat = PART_MATS[m];
+  HARD[id] = (HARD[mat] || 1) * 0.75; if (BEST_TOOL[mat]) BEST_TOOL[id] = BEST_TOOL[mat]; if (MINTIER[mat]) MINTIER[id] = MINTIER[mat];
+}
 function dropOf(id, tool) {
   const tier = tool && tool.k === 'pick' ? tool.t : 0;
   if ((MINTIER[id] || 0) > tier) return null;
+  if (isPart(id)) return [PART_CANON(id), 1];
   switch (id) {
     case 1: return [2, 1];
     case 3: return [8, 1];
@@ -88,8 +100,18 @@ const RECIPES = [
   { out: [39, 1], need: { 104: 9 }, st: 18, name: 'Bloco de diamante' }, { out: [104, 9], need: { 39: 1 }, st: 18, name: 'Diamantes' },
   { out: [120, 1], need: { 103: 2, 100: 1 }, st: 18 },
   { out: [121, 1], need: { 103: 3 }, st: 18 },
-  { out: [122, 1], need: { 103: 4, 104: 1 }, st: 18 }
+  { out: [122, 1], need: { 103: 4, 104: 1 }, st: 18 },
+  // ---- utilitários ----
+  { out: [123, 1], need: { 7: 2, 100: 1 }, st: 18 }, { out: [124, 1], need: { 8: 2, 100: 1 }, st: 18 },
+  { out: [125, 1], need: { 102: 2, 100: 1 }, st: 18 }, { out: [126, 1], need: { 104: 2, 100: 1 }, st: 18 },
+  { out: [127, 1], need: { 102: 4, 103: 1 }, st: 18, name: 'Bússola (direção, coordenadas e origem)' },
+  { out: [128, 1], need: { 103: 4, 101: 1 }, st: 18, name: 'Relógio (mostra a hora)' },
+  { out: [129, 1], need: { 102: 3 }, st: 18, name: 'Balde (pega e solta água)' }
 ];
+for (let m = 0; m < PART_MATS.length; m++) {                       // receitas: 3 blocos -> 6 lajes · 6 blocos -> 4 escadas
+  const base = PART0 + m * 6, mat = PART_MATS[m];
+  RECIPES.push({ out: [base, 6], need: { [mat]: 3 }, st: 18, name: 'Lajes de ' + PART_LABEL[m] }, { out: [base + 2, 4], need: { [mat]: 6 }, st: 18, name: 'Escadas de ' + PART_LABEL[m] });
+}
 const STATION_NAME = { 18: 'bancada', 19: 'fornalha' };
 
 // (inventário: ver inventory.js)
@@ -105,6 +127,7 @@ function iconOf(id) {
   const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
   if (id < 100) {
     x.putImageData(new ImageData(new Uint8ClampedArray(tilePixels[BLK[id][2]]), TS, TS), 0, 0);
+    if (isPart(id)) { x.clearRect(0, 0, 32, 16); if ((id - PART0) % 6 >= 2) x.clearRect(0, 0, 16, 32); }   // laje = metade de baixo · escada = degrau
   } else {
     const s = document.createElement('canvas'); s.width = s.height = 16; const g = s.getContext('2d');
     const P = (pts, col) => { g.fillStyle = col; for (const [px, py] of pts) g.fillRect(px, py, 1, 1); };
@@ -125,6 +148,23 @@ function iconOf(id) {
     else if (id === 120) { P(line(3, 12, 8, 7), '#f0c832'); P(line(4, 12, 9, 7), '#b8901c'); P([[9, 3], [10, 3], [11, 3], [8, 4], [12, 4], [8, 5], [12, 5], [9, 6], [10, 6], [11, 6]], '#f0c832'); P([[4, 11], [5, 12], [6, 11]], '#fff0a0'); P([[3, 13], [4, 13], [5, 13]], '#f0c832'); }
     else if (id === 121) { P([[3, 3], [4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3], [12, 3]], '#fff0a0'); for (let yy = 4; yy < 8; yy++) P(line(3 + (yy - 4) * 0.5 | 0, yy, 12 - (yy - 4) * 0.5 | 0, yy), '#f0c832'); P([[7, 8], [8, 8], [7, 9], [8, 9], [7, 10], [8, 10]], '#b8901c'); P([[5, 11], [6, 11], [7, 11], [8, 11], [9, 11], [10, 11]], '#f0c832'); P([[4, 12], [5, 12], [6, 12], [7, 12], [8, 12], [9, 12], [10, 12], [11, 12]], '#b8901c'); P([[5, 4], [5, 5]], '#fff8c8'); }
     else if (id === 122) { g.fillStyle = '#f0c832'; g.fillRect(2, 8, 12, 5); g.fillStyle = '#fff0a0'; g.fillRect(2, 8, 12, 1); g.fillStyle = '#b8901c'; g.fillRect(2, 12, 12, 1); for (const px of [2, 6, 9, 13]) { g.fillStyle = '#f0c832'; g.fillRect(px, 4, 1, 4); g.fillStyle = '#fff0a0'; g.fillRect(px, 3, 1, 1); } P([[4, 10], [8, 10], [11, 10]], '#d8283c'); P([[6, 10]], '#40a0f0'); }
+    else if (id === 123 || id === 124 || id === 125 || id === 126) {      // espadas
+      const col = MAT[TOOL[id].t]; handle(3, 13, 6, 10); P(line(5, 9, 8, 12), '#6b4a22');
+      P(line(6, 9, 12, 3), col); P(line(7, 9, 13, 3), col); P(line(6, 10, 11, 5), col); P([[12, 2], [13, 2], [13, 3]], '#ffffff');
+    }
+    else if (id === 127) {                                                 // bússola
+      g.fillStyle = '#6b4a22'; g.beginPath(); g.arc(8, 8, 6.4, 0, 7); g.fill(); g.fillStyle = '#d8d8e0'; g.beginPath(); g.arc(8, 8, 5.2, 0, 7); g.fill();
+      P(line(8, 8, 11, 4), '#d8283c'); P(line(8, 8, 5, 12), '#40444c'); P([[8, 8]], '#000');
+    }
+    else if (id === 128) {                                                 // relógio
+      g.fillStyle = '#c8a028'; g.beginPath(); g.arc(8, 8, 6.4, 0, 7); g.fill(); g.fillStyle = '#f4ecd0'; g.beginPath(); g.arc(8, 8, 5.2, 0, 7); g.fill();
+      P(line(8, 8, 8, 4), '#2a2a30'); P(line(8, 8, 11, 9), '#2a2a30'); P([[8, 2], [8, 14], [2, 8], [14, 8]], '#c8a028');
+    }
+    else if (id === 129 || id === 130) {                                   // balde
+      g.fillStyle = '#b4b8c4'; g.beginPath(); g.moveTo(3.5, 5); g.lineTo(12.5, 5); g.lineTo(11, 13.5); g.lineTo(5, 13.5); g.closePath(); g.fill();
+      g.fillStyle = '#868a98'; g.fillRect(3, 5, 10, 1); P(line(4, 3, 8, 1), '#868a98'); P(line(8, 1, 12, 3), '#868a98');
+      if (id === 130) { g.fillStyle = '#3c78e0'; g.fillRect(4, 6, 8, 2); g.fillStyle = '#7ab0ff'; g.fillRect(5, 6, 3, 1); } else { g.fillStyle = '#4a4e5c'; g.fillRect(4, 6, 8, 2); }
+    }
     else if (id === 106) { handle(3, 13, 11, 5); handle(6, 12, 13, 8); P([[11, 4], [12, 3], [12, 5], [13, 4]], '#ff9922'); P([[11, 5], [12, 4]], '#fff088'); }
     else if (TOOL[id]) {
       const t = TOOL[id], col = MAT[t.t];

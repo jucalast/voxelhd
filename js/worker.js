@@ -14,8 +14,18 @@ function workerMain() {
     30: [33, 33, 33], 31: [34, 34, 34], 32: [36, 36, 35],
     33: [37, 37, 37], 34: [38, 38, 39], 35: [40, 40, 40], 36: [41, 41, 41], 37: [42, 42, 42], 38: [43, 43, 43], 39: [44, 44, 44], 40: [45, 45, 45], 41: [46, 46, 46]   // mansão
   };
+  const PART_MATS = [7, 8, 25, 33, 40, 16, 35, 24], PART0 = 42, PART1 = PART0 + PART_MATS.length * 6 - 1;   // duplicado de config.js
+  for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) BLK[PART0 + m * 6 + k] = BLK[PART_MATS[m]];
+  const STAIR_UP = [[.5, .5, 0, 1, 1, 1], [0, .5, 0, .5, 1, 1], [0, .5, .5, 1, 1, 1], [0, .5, 0, 1, 1, .5]];
+  function partBoxes(id) {
+    const k = (id - PART0) % 6;
+    if (k === 0) return [[0, 0, 0, 1, .5, 1]];
+    if (k === 1) return [[0, .5, 0, 1, 1, 1]];
+    return [[0, 0, 0, 1, .5, 1], STAIR_UP[k - 2]];
+  }
   const TR = new Uint8Array(256); // transparentes p/ culling de faces
   TR[0] = TR[6] = TR[9] = TR[10] = TR[11] = TR[12] = TR[13] = TR[14] = TR[30] = 1;
+  for (let i = PART0; i <= PART1; i++) TR[i] = 1;        // lajes/escadas não vedam as faces vizinhas
   const PLANT_LAYER = { 11: 12, 12: 13, 13: 14, 14: 15, 30: 33 };
 
   let SEED = 0;
@@ -35,7 +45,7 @@ function workerMain() {
     for (let i = 0; i < o; i++) { t += vnoise(x, z, s + i) * a; n += a; a *= 0.5; x *= 2; z *= 2; }
     return t / n;
   }
-  function rawHeight(x, z) {
+  function heightAt(x, z) {
     const n1 = fbm(x / 120, z / 120, 1, 4);
     const n2 = fbm(x / 40, z / 40, 20, 3);
     const ridge = Math.abs(fbm(x / 220, z / 220, 40, 3) * 2 - 1);
@@ -43,10 +53,6 @@ function workerMain() {
     const h = 27 + (n1 - 0.5) * 26 + (n2 - 0.5) * 8 + mount * 34;
     return Math.max(2, Math.min(H - 14, Math.floor(h)));
   }
-  // mansões (mansion.js): o terreno do lote é nivelado; manList = mansões que alcançam o chunk em geração
-  const MAN = mansionModule({ hash, heightAt: rawHeight, SEA, H });
-  let manList = [];
-  const heightAt = (x, z) => { const b = rawHeight(x, z); return manList.length ? MAN.adjust(manList, x, z, b) : b; };
   function ore(x, y, z) {
     const a = x + y * 1031, b = z + y * 7919;
     if (y <= 14 && hash(a, b, 55) < 0.0014) return 23;   // diamante
@@ -80,7 +86,6 @@ function workerMain() {
   function gen(cx, cz) {
     const data = new Uint8Array(16 * H * 16);
     const x0 = cx * 16, z0 = cz * 16;
-    manList = MAN.near(x0 + 8, z0 + 8, 20);
     for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
       const wx = x0 + lx, wz = z0 + lz, h = heightAt(wx, wz), bio = biomeAt(wx, wz);
       const beach = h <= SEA + 1, peak = h > 58;
@@ -119,7 +124,7 @@ function workerMain() {
         if (id) data[((h + 1) * 16 + lz) * 16 + lx] = id;
       }
       // cactos no deserto
-      if (bio === 2 && surf === 4 && !beach && !peak && hash(wx, wz, 52) < 0.007 && !(manList.length && MAN.inside(manList, wx, wz, 2))) {
+      if (bio === 2 && surf === 4 && !beach && !peak && hash(wx, wz, 52) < 0.007) {
         const ch = 1 + ((hash(wx, wz, 53) * 3) | 0);
         for (let k = 1; k <= ch && h + k < H; k++) data[((h + k) * 16 + lz) * 16 + lx] = 32;
       }
@@ -128,7 +133,6 @@ function workerMain() {
       if (hash(tx, tz, 7) >= treeDensity(biomeAt(tx, tz))) continue;
       const h = heightAt(tx, tz);
       if (h <= SEA + 1 || h > 52) continue;
-      if (manList.length && MAN.inside(manList, tx, tz, 3)) continue;     // sem árvores no lote da mansão
       const th = 4 + ((hash(tx, tz, 8) * 3) | 0), top = h + th;
       const put = (x, y, z, id, force) => {
         const lx = x - x0, lz = z - z0;
@@ -145,7 +149,6 @@ function workerMain() {
       }
       for (let y = h + 1; y < top; y++) put(tx, y, tz, 5, true);
     }
-    if (manList.length) MAN.stamp(data, x0, z0, manList);
     return data;
   }
 
@@ -217,7 +220,7 @@ function workerMain() {
     B.pushV = (x, y, z, f, tu, tv, layer, light) => {
       if (B.vn + 8 > B.vb.length) { const n = new Uint8Array(B.vb.length * 2); n.set(B.vb); B.vb = n; }
       const vb = B.vb; let k = B.vn;
-      vb[k++] = x; vb[k++] = y; vb[k++] = z; vb[k++] = f; vb[k++] = tu; vb[k++] = tv; vb[k++] = layer; vb[k++] = light;
+      vb[k++] = x * 2; vb[k++] = y * 2; vb[k++] = z * 2; vb[k++] = f; vb[k++] = tu * 2; vb[k++] = tv * 2; vb[k++] = layer; vb[k++] = light;   // meias-unidades
       B.vn = k; return B.vcount++;
     };
     B.pushI = (a, b, cc) => {
@@ -240,7 +243,7 @@ function workerMain() {
             c[d] = k; c[u] = i; c[v] = j;
             const x = c[0], y = c[1] + y0, z = c[2];
             const a = get(x, y, z);
-            if (a === 0 || (a === 10) !== water || (a >= 11 && a <= 14) || a === 30) { mask[n] = 0; continue; }
+            if (a === 0 || (a === 10) !== water || (a >= 11 && a <= 14) || a === 30 || (a >= PART0 && a <= PART1)) { mask[n] = 0; continue; }
             const nb = get(x + (d === 0 ? s : 0), y + (d === 1 ? s : 0), z + (d === 2 ? s : 0));
             if (water ? nb !== 0 : (nb !== 0 && !(TR[nb] === 1 && nb !== a))) { mask[n] = 0; continue; }
             const layer = BLK[a][d === 1 ? (s > 0 ? 0 : 1) : 2];
@@ -290,7 +293,48 @@ function workerMain() {
         }
       }
     }
+    if (!water) addParts(B, y0);
     return B.done();
+  }
+
+  // lajes e escadas: caixas pequenas, uma face por vez (sem mesclar), culling só contra cubos opacos
+  function addParts(B, y0) {
+    for (let y = y0; y < y0 + 16; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      const id = pad[(y * PW + z + 1) * PW + x + 1];
+      if (id < PART0 || id > PART1) continue;
+      const boxes = partBoxes(id), k = (id - PART0) % 6, bl = BLK[id];
+      for (let bi = 0; bi < boxes.length; bi++) {
+        const bx = boxes[bi];
+        for (let d = 0; d < 3; d++) for (let si = 0; si < 2; si++) {
+          const s = si === 0 ? 1 : -1, face = d * 2 + si, plane = s > 0 ? bx[d + 3] : bx[d];
+          if (bi === 1 && d === 1 && s < 0) continue;                       // fundo do degrau: coberto pela base
+          const u = (d + 1) % 3, v = (d + 2) % 3;
+          let a0 = bx[u], a1 = bx[u + 3], b0 = bx[v], b1 = bx[v + 3];
+          if (bi === 0 && k >= 2 && d === 1 && s > 0) {                      // topo da base da escada: só a metade livre
+            const up = boxes[1];
+            if (up[3] - up[0] < 1) { const nx0 = up[0] > 0 ? 0 : up[3], nx1 = up[0] > 0 ? up[0] : 1; b0 = nx0; b1 = nx1; }   // v = x
+            else { const nz0 = up[2] > 0 ? 0 : up[5], nz1 = up[2] > 0 ? up[2] : 1; a0 = nz0; a1 = nz1; }                   // u = z
+          }
+          const edge = plane === 0 || plane === 1;
+          const dx = d === 0 && edge ? s : 0, dy = d === 1 && edge ? s : 0, dz = d === 2 && edge ? s : 0;
+          if (edge) { const nb = get(x + dx, y + dy, z + dz); if (nb !== 0 && TR[nb] === 0) continue; }
+          const ay = y + dy, tcol = TOP[(z + dz + 1) * PW + (x + dx + 1)];
+          let sk = 0;
+          if (ay <= tcol) { const dep = tcol - ay; sk = dep <= 1 ? 1 : dep <= 4 ? 2 : 3; }
+          const blv = (light && ay >= 0 && ay < H) ? light[(ay * LW + (z + dz + LO)) * LW + (x + dx + LO)] : 0;
+          const layer = bl[d === 1 ? (s > 0 ? 0 : 1) : 2], lt = Math.round(255 * SKYF[sk]);
+          const vi = [0, 0, 0, 0], p3 = [0, 0, 0];
+          for (let m = 0; m < 4; m++) {
+            const cu = m === 1 || m === 2, cv = m >= 2;
+            p3[d] = plane; p3[u] = cu ? a1 : a0; p3[v] = cv ? b1 : b0;
+            const tu = cu ? a1 : a0, tv = cv ? b1 : b0;
+            vi[m] = B.pushV(x + p3[0], y - y0 + p3[1], z + p3[2], face | (sk << 3) | (blv << 5), d === 0 ? tv : tu, d === 0 ? tu : tv, layer, lt);
+          }
+          if (s > 0) { B.pushI(vi[1], vi[2], vi[3]); B.pushI(vi[1], vi[3], vi[0]); }
+          else { B.pushI(vi[1], vi[3], vi[2]); B.pushI(vi[1], vi[0], vi[3]); }
+        }
+      }
+    }
   }
 
   // plantas: dois quads cruzados em X (renderizados sem culling; vento no vertex shader)
@@ -335,13 +379,9 @@ function workerMain() {
   self.onmessage = (e) => {
     const m = e.data;
     if (m.t === 'gen') {
-      if (m.seed !== undefined && (m.seed | 0) !== SEED) { SEED = m.seed | 0; MAN.reset(); }
+      if (m.seed !== undefined) SEED = m.seed | 0;
       const data = gen(m.cx, m.cz);
       self.postMessage({ t: 'gen', k: m.k, id: m.id, data: data.buffer }, [data.buffer]);
-    } else if (m.t === 'mansion') {                                   // onde fica a mansão mais próxima do ponto inicial
-      if (m.seed !== undefined && (m.seed | 0) !== SEED) { SEED = m.seed | 0; MAN.reset(); }
-      const sm = MAN.spawnMansion();
-      self.postMessage({ t: 'mansion', seed: SEED, m: sm ? { x: sm.x, z: sm.z, gy: sm.gy, rot: sm.rot, gate: MAN.toWorld(sm, 0, 33) } : null });
     } else if (m.t === 'mesh') {
       lpad = new Uint8Array(m.pad); CX = m.cx; CZ = m.cz;               // 30x30 (±7 blocos)
       pad = padBuf;                                                    // janela 18x18 usada pelo mesher

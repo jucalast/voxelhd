@@ -347,13 +347,11 @@ const TILE_FN = [
     if (edge) return [30 + v * 0.3, 34 + v * 0.3, 46 + v * 0.3, 255, 0.05];
     return [64 + v, 82 + v, 112 + v * 1.1, 255, 0.35 + (1 - Math.min(1, sc)) * 0.5];
   },
-  (x, y) => { // 41 carpete: vinho com barra dourada e losangos
-    const e = Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5)), d = det(x, y, 192) * 12 + (H2(x, y, 193) - 0.5) * 12;
-    if (e > 28) return [96 + d, 20 + d * 0.5, 30 + d * 0.5, 255, 0.4];
-    if (e > 24 && e <= 27) return [212 + d, 170 + d, 64 + d * 0.4, 255, 0.78];
-    const dia = (Math.abs(((x + 8) % 16) - 8) + Math.abs(((y + 8) % 16) - 8)) < 5;
-    if (dia) return [196 + d, 150 + d, 56 + d * 0.4, 255, 0.7];
-    return [150 + d, 28 + d * 0.5, 40 + d * 0.5, 255, 0.45 + (H2(x >> 1, y >> 1, 194) - 0.5) * 0.15];
+  (x, y) => { // 41 carpete: vinho liso, trama fina e friso dourado discreto na borda
+    const e = Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5)), w = (((x >> 1) + (y >> 1)) & 1) ? 5 : -5, d = (H2(x, y, 193) - 0.5) * 9;
+    if (e > 27.5 && e < 29.5) return [176 + d, 140 + d, 70 + d * 0.5, 255, 0.6];
+    if (e >= 29.5) return [78 + w + d, 18 + d * 0.4, 28 + d * 0.4, 255, 0.35];
+    return [112 + w + d, 24 + d * 0.5, 38 + d * 0.5, 255, 0.5 + w / 40];
   },
   metalBlock([252, 208, 60], [255, 244, 160], [158, 112, 20], 195),    // 42 bloco de ouro
   metalBlock([214, 218, 226], [250, 252, 255], [112, 118, 132], 196),  // 43 bloco de ferro
@@ -366,12 +364,12 @@ const TILE_FN = [
     const p = planksFn(x, y);
     return [p[0] * 0.5 + 6, p[1] * 0.38 + 2, p[2] * 0.34, 255, p[4]];
   },
-  (x, y) => { // 46 vitral: gomos coloridos com chumbo escuro
-    const cx = x >> 4, cy = y >> 4, lx = x & 15, ly = y & 15;
-    if (lx < 1 || ly < 1 || x < 2 || y < 2 || x > 61 || y > 61) return [36, 34, 40, 255, 0.05];
-    const pal = [[196, 46, 52], [52, 96, 200], [60, 170, 90], [236, 184, 52], [150, 70, 180], [60, 190, 200]];
-    const c = pal[Math.floor(H2(cx, cy, 198) * pal.length)], r = Math.hypot(lx - 7.5, ly - 7.5) / 10, g = 1.12 - r * 0.45 + (H2(x, y, 199) - 0.5) * 0.1;
-    return [c[0] * g, c[1] * g, c[2] * g, 255, 0.3 + (1 - r) * 0.4];
+  (x, y) => { // 46 vitral: quatro painéis (azul/vinho) separados por chumbo
+    const lead = x < 3 || y < 3 || x > 60 || y > 60 || (x >= 30 && x <= 33) || (y >= 30 && y <= 33);
+    if (lead) return [40, 40, 48, 255, 0.05];
+    const blue = ((x < 30) === (y < 30)), c = blue ? [52, 92, 176] : [150, 38, 56];
+    const lx = (x % 32), ly = (y % 32), g = 0.88 + 0.2 * (1 - Math.hypot(lx - 16, ly - 16) / 22) + (H2(x >> 2, y >> 2, 199) - 0.5) * 0.08;
+    return [c[0] * g, c[1] * g, c[2] * g, 255, 0.3 + g * 0.2];
   }
 ];
 const NSTR_DEFAULT = 4.0;

@@ -61,7 +61,6 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') cycleWeather();
   if (e.code === 'KeyO') cycleQuality();
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
-  if (e.code === 'KeyK') gotoMansion();
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) setSel(n - 1); }
   if (e.code === 'Equal' || e.code === 'NumpadAdd') { R = Math.min(20, R + 1); OPT.dist = R; saveOptions(); }
   if (e.code === 'Minus' || e.code === 'NumpadSubtract') { R = Math.max(3, R - 1); OPT.dist = R; saveOptions(); }
@@ -101,11 +100,17 @@ function mineBlock(x, y, z) {
     if (tool && (HARD[b] || 0) > 0 && invDamage(sel, 1)) { toast(NAMES[toolId] + ' quebrou!'); puff(500, 0.25, 0.7, 0.8); }
   }
 }
-function placeBlock() {
+function placeBlock(dir) {
+  if (useBucket(dir || cam.f)) return;
   if (!target) return;
-  const id = selItem();
+  let id = selItem();
   if (id === undefined || id >= 100) return;
   const { px: x, py: y, pz: z } = target, b = getBlock(x, y, z);
+  if (isPart(id)) {                                    // laje: em cima se clicou na metade de cima/embaixo de um bloco; escada: sobe na direção do olhar
+    const k = (id - PART0) % 6, base = id - k;
+    if (k < 2) id = base + ((target.py < target.y || (target.py === target.y && target.hy - Math.floor(target.hy) > 0.5)) ? 1 : 0);
+    else { const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); id = base + 2 + (Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 0 : 1) : (fz > 0 ? 2 : 3)); }
+  }
   if (b !== 0 && b !== 10 && !isPlant(b)) return;
   if (!isPlant(id) && x + 1 > P.x - HALF && x < P.x + HALF && z + 1 > P.z - HALF && z < P.z + HALF && y + 1 > P.y && y < P.y + HGT) return;
   setBlock(x, y, z, id); sndPlace(id);

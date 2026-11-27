@@ -65,7 +65,7 @@ test('css/style.css existe e está referenciado', () => {
 console.log('Worker (terreno + malha)');
 const out = [];
 global.self = { postMessage: (d) => out.push(d) };
-const src = fs.readFileSync(path.join(root, 'js', 'mansion.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8');
+const src = fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8');
 new Function(src + '\n;workerMain();')();     // registra self.onmessage
 
 function genChunk(cx, cz) {
@@ -358,7 +358,7 @@ function lightLevels(res) {
   const lv = [];
   for (const sec of res.secs) if (sec.vtx) {
     const v = new Uint8Array(sec.vtx);
-    for (let i = 0; i < v.length; i += 8) lv.push({ x: v[i], y: v[i + 1] + sec.sy * 16, z: v[i + 2], bl: v[i + 3] >> 5 });
+    for (let i = 0; i < v.length; i += 8) lv.push({ x: v[i] / 2, y: v[i + 1] / 2 + sec.sy * 16, z: v[i + 2] / 2, bl: v[i + 3] >> 5 });   // posições em meias-unidades
   }
   return lv;
 }
@@ -605,48 +605,34 @@ test('geometria: 36 vértices por caixa, a frente gira com o rumo e as pernas ba
 });
 
 // ---------- cavernas, biomas e luz do céu ----------
-console.log('Mansão');
+console.log('Lajes, escadas e mundos embutidos');
 {
-  const mansionAt = (seed) => { out.length = 0; self.onmessage({ data: { t: 'mansion', seed } }); return out[0].m; };
-  const genChunk = (seed, cx, cz) => { out.length = 0; self.onmessage({ data: { t: 'gen', cx, cz, k: 'm', id: 1, seed } }); return new Uint8Array(out[0].data); };
-  const census = (seed, m) => {
-    const c = {};
-    for (let cx = (m.x - 40) >> 4; cx <= (m.x + 40) >> 4; cx++) for (let cz = (m.z - 40) >> 4; cz <= (m.z + 40) >> 4; cz++)
-      for (const v of genChunk(seed, cx, cz)) if (v >= 33) c[v] = (c[v] || 0) + 1;
-    return c;
-  };
-  test('sempre há uma mansão a 70..200 blocos do início, em qualquer seed', () => {
-    for (const seed of [1, 42, 777, 123456, 99999]) {
-      const m = mansionAt(seed); assert.ok(m, 'seed ' + seed);
-      const d = Math.hypot(m.x - 8, m.z - 8); assert.ok(d > 60 && d < 200, 'distância ' + d);
-    }
+  const one = (id) => { const d = new Uint8Array(16 * 96 * 16); d[(10 * 16 + 5) * 16 + 5] = id; return meshChunk(d, 0, 0); };
+  const verts = (r) => r.secs.reduce((n, s) => n + (s.vtx ? s.vtx.byteLength / 8 : 0), 0);
+  test('laje e escada geram geometria em meias-unidades; escada tem mais faces que laje', () => {
+    const slab = one(42), stair = one(44), cube = one(3);
+    assert.ok(verts(slab) === 24 && verts(stair) > verts(slab) && verts(cube) === 24, verts(slab) + ' ' + verts(stair));
+    const v = new Uint8Array(slab.secs[0].vtx); let maxY = 0; for (let i = 1; i < v.length; i += 8) maxY = Math.max(maxY, v[i] - 20);
+    assert.strictEqual(maxY, 1, 'laje de baixo deve ter meio bloco de altura (1 meia-unidade)');
   });
-  test('a mansão é enorme e usa todos os materiais novos (33..41)', () => {
-    const m = mansionAt(42), c = census(42, m);
-    for (let id = 33; id <= 41; id++) assert.ok(c[id] > 0, 'bloco ' + id + ' ausente');
-    assert.ok(c[33] > 5000 && c[35] > 2000, 'mármore/telhas insuficientes');
+  test('formas: laje = 1 caixa, escada = 2 caixas; ids 42..89 herdam as texturas do material', () => {
+    const cfg = new Function(fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8') + '\nreturn { partBoxes, isPart, BLK, PART0, PART1 };')();
+    assert.strictEqual(cfg.PART0, 42); assert.strictEqual(cfg.PART1, 89);
+    assert.strictEqual(cfg.partBoxes(42).length, 1); assert.strictEqual(cfg.partBoxes(44).length, 2);
+    assert.deepStrictEqual(cfg.BLK[62], cfg.BLK[33]);
+    assert.ok(!cfg.isPart(41) && !cfg.isPart(90));
   });
-  test('geração da mansão é determinística e independe da ordem dos chunks', () => {
-    const m = mansionAt(7), cx = m.x >> 4, cz = m.z >> 4;
-    const a = genChunk(7, cx, cz); genChunk(7, cx + 1, cz); const b = genChunk(7, cx, cz);
-    assert.deepStrictEqual(Buffer.from(a), Buffer.from(b));
+  test('mundo embutido worlds/mansao.json é um save válido com a mansão', () => {
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'mansao.json'), 'utf8'));
+    assert.ok(w.id && w.name && Number.isInteger(w.seed) && w.player && w.inv.slots.length === 36);
+    const total = w.edits.reduce((n, e) => n + e[1].length, 0);
+    assert.ok(total > 20000, 'edições: ' + total);
+    for (const [k, pairs] of w.edits) for (const [i, id] of pairs) { assert.ok(i >= 0 && i < 16 * 96 * 16 && id >= 0 && id <= 89, 'id ' + id); }
+    assert.ok(/importBundledWorlds/.test(fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8')));
   });
-  test('o terreno do lote é nivelado (mesma altura no chão da mansão)', () => {
-    const m = mansionAt(42), d = genChunk(42, (m.x + 40) >> 4, (m.z + 40) >> 4);   // chunk fora do lote não é afetado
-    assert.ok(d.length === 16 * 96 * 16);
-    const home = genChunk(42, m.x >> 4, m.z >> 4); let gy = -1;
-    for (let y = 95; y > 0; y--) if (home[(y * 16 + (m.z & 15)) * 16 + (m.x & 15)] !== 0) { gy = y; break; }
-    assert.ok(gy >= m.gy, 'sem piso no centro: ' + gy + ' vs ' + m.gy);
-  });
-  test('tabelas: todo bloco novo tem textura, nome, e BLK idêntico em config.js e worker.js', () => {
-    const cfg = fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8'), wk = fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8');
-    for (let id = 33; id <= 41; id++) {
-      const re = new RegExp('\\b' + id + ': \\[(\\d+), (\\d+), (\\d+)\\]');
-      assert.strictEqual(cfg.match(re)[0], wk.match(re)[0], 'BLK ' + id);
-    }
-    const tx = fs.readFileSync(path.join(root, 'js', 'textures.js'), 'utf8'), it = fs.readFileSync(path.join(root, 'js', 'items.js'), 'utf8');
-    assert.ok(/41: 'Vitral'/.test(it) && /122: 'Coroa real'/.test(it));
-    assert.ok(tx.includes('marbleFn,') && tx.includes('// 46 vitral'));
+  test('o jogo não carrega o gerador da mansão (só tools/)', () => {
+    for (const f of jsFiles) assert.ok(!/mansionModule/.test(fs.readFileSync(path.join(root, 'js', f), 'utf8')), f);
+    assert.ok(fs.existsSync(path.join(root, 'tools', 'mansion-gen.js')));
   });
 }
 console.log('Cavernas e biomas');

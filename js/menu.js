@@ -22,12 +22,6 @@ function updateMenuLabels() {
 
 // navegação: botões com data-go trocam de tela; cliques dentro dos painéis não iniciam o jogo
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); showScreen(b.dataset.go); }));
-const btnMansion = document.getElementById('btn-mansion');
-if (btnMansion) btnMansion.addEventListener('click', (e) => {         // teleporta e volta ao jogo
-  e.stopPropagation();
-  if (!ready || !gotoMansion()) return;
-  btnPlay.click();
-});
 document.querySelectorAll('#menu .screen').forEach((s) => s.addEventListener('click', (e) => e.stopPropagation()));
 
 // ao pausar (Esc) volta para a tela principal com "Continuar"

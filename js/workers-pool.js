@@ -3,7 +3,7 @@
 /* ---------------------------------------------------------------------
    Workers
    --------------------------------------------------------------------- */
-const blobURL = URL.createObjectURL(new Blob([mansionModule.toString() + ';(' + workerMain.toString() + ')()'], { type: 'text/javascript' }));
+const blobURL = URL.createObjectURL(new Blob(['(' + workerMain.toString() + ')()'], { type: 'text/javascript' }));
 const NW = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
 const workers = [], results = [];
 for (let i = 0; i < NW; i++) {

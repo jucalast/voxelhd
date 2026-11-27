@@ -92,7 +92,7 @@ function touchEnd(id, now, cancelled) {
 }
 function tapPlace(x, y) {
   target = aimAt(x, y);
-  if (target) placeBlock();
+  if (target || selItem() === 129) placeBlock(aimRay(x, y));      // balde vazio pode pegar água sem alvo sólido
 }
 
 /* ---------- ligação com os eventos do navegador ---------- */

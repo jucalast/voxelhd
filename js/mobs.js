@@ -161,7 +161,7 @@ function pickMob(ox, oy, oz, dx, dy, dz, maxD) {
   }
   return best;
 }
-const mobDamage = () => (creative ? 99 : (selTool() ? 3 + selTool().t : 2));
+const mobDamage = () => (creative ? 99 : (selTool() ? (selTool().k === 'sword' ? 4 + selTool().t * 1.5 : 3 + selTool().t) : 2));
 function attackMob(m, dmg, fromX, fromZ) {
   m.hp -= dmg; m.hurtT = 0.3; m.panic = 3;
   const ax = m.x - fromX, az = m.z - fromZ, l = Math.hypot(ax, az) || 1;

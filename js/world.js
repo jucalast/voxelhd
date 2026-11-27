@@ -119,23 +119,12 @@ function schedule(pcx, pcz) {
     } else if (n.d2 <= R * R && ch.reqVer !== ch.ver && hasNeighbors(ch)) requestMesh(ch);
   }
 }
-// mansão mais próxima do ponto inicial (calculada no worker); teleporte para o portão
-let MANSION = null;
-function requestMansion() { MANSION = null; post({ t: 'mansion', seed: worldSeed }); }
-function gotoMansion() {
-  if (!MANSION) { toast('Procurando a mansão…'); requestMansion(); return false; }
-  P.x = MANSION.gate[0] + 0.5; P.z = MANSION.gate[1] + 0.5; P.y = MANSION.gy + 14; P.vx = P.vy = P.vz = 0;
-  P.fly = true; P.yaw = [0, -Math.PI / 2, Math.PI, Math.PI / 2][MANSION.rot]; P.pitch = -0.25;   // olha para a fachada
-  toast('Mansão — voando (F para pousar)');
-  return true;
-}
 function processResults(budgetMs) {
   const t0 = performance.now();
   let ri = 0;
   while (ri < results.length && performance.now() - t0 < budgetMs) {
     const m = results[ri++];
     inflight--;
-    if (m.t === 'mansion') { if (m.seed === (worldSeed | 0)) MANSION = m.m; continue; }
     const ch = chunks.get(m.k);
     if (!ch || ch.id !== m.id) continue;
     if (m.t === 'gen') {

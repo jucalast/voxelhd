@@ -1,11 +1,12 @@
 'use strict';
-/* mansion.js — mansão procedural enorme. Módulo PURO: é injetado no worker de terreno (worker.js) como argumento.
+/* tools/mansion-gen.js — gerador da mansão (FERRAMENTA de build; NÃO faz parte do jogo). Usado por build-mansion-world.js
    Lote local: u (leste-oeste) -32..32, v (profundidade; frente = +v) -25..27, y relativo ao chão (0 = topo do terreno) -6..26.
    Partes: salão central de 3 andares, duas alas de 2 andares, 4 torres com escadas, pórtico com colunas e frontão,
    jardim com fontes e muro com portão, porão com cofre. Cada mansão tem uma rotação (0..3) e o terreno do lote é nivelado. */
 function mansionModule(env) {
   const { hash, heightAt, SEA, H } = env;
   const abs = Math.abs, min = Math.min, max = Math.max;
+  const ST_E = 62, ST_W = 63, ST_S = 64, ST_N = 65, SLAB_M = 60, SLAB_MT = 61, SLAB_W = 66, SLAB_WT = 67, CH_E = 68, CH_W = 69, CH_S = 70, CH_N = 71;   // escadas/lajes de mármore e mogno (ids do jogo)
   const MARBLE = 33, PILLAR = 34, TILE = 35, CARPET = 36, GOLD = 37, IRON = 38, DIAM = 39, DARK = 40, VITRAL = 41;
   const GLASS = 9, LANTERN = 29, SHELF = 17, BENCH = 18, FURN = 19, BRICK = 25, LEAVES = 6, WATER = 10, WOOL_R = 26, WOOL_W = 28;
   const U0 = -32, U1 = 32, V0 = -25, V1 = 27, YB = -6, YT = 26, R = 36;
@@ -123,7 +124,7 @@ function mansionModule(env) {
     if (y < 0) {                                                                // porão
       if (y < -6) return undefined;
       if (y === -6 || au === 11 || av === 13) return MARBLE;
-      if (u >= -9 && u <= -7) { const j = v + 9; if (j >= 1 && j <= 5 && y <= -j) return MARBLE; }   // degraus (descem para +v)
+      if (u >= -9 && u <= -7) { const j = v + 9; if (j >= 1 && j <= 5 && y <= -j) return y === -j ? ST_N : MARBLE; }   // degraus (descem para +v)
       return basement(u, v, y);
     }
     if (au === 11 || av === 13) return y <= 14 ? wallCell(au === 11 ? v : u, y, av === 13 && v > 0) : undefined;
@@ -132,8 +133,8 @@ function mansionModule(env) {
     if (y === 10 || y === 15) return MARBLE;
     if (y > 15) return undefined;
     // degraus 1o -> 2o andar (leste) e 2o -> 3o (oeste): sobem para +v
-    if (u >= 7 && u <= 9) { const k = v + 11; if (k >= 1 && k <= 5 && y >= 1 && y <= k) return MARBLE; }
-    if (u >= -9 && u <= -7) { const k = v + 11; if (k >= 1 && k <= 5 && y >= 6 && y <= 5 + k) return MARBLE; }
+    if (u >= 7 && u <= 9) { const k = v + 11; if (k >= 1 && k <= 5 && y >= 1 && y <= k) return y === k ? ST_S : MARBLE; }
+    if (u >= -9 && u <= -7) { const k = v + 11; if (k >= 1 && k <= 5 && y >= 6 && y <= 5 + k) return y === 5 + k ? ST_S : MARBLE; }
     if (au === 4 && (v === -8 || v === 0 || v === 8) && (y === 4 || y === 9 || y === 14)) return LANTERN;   // lustres
     if (v === 12 && au >= 4 && au <= 10 && ((y >= 6 && y <= 8) || (y >= 11 && y <= 13))) return SHELF;     // estantes
     return 0;
@@ -144,13 +145,14 @@ function mansionModule(env) {
     if (yy === 4 && mod(au, 4) === 2 && mod(v, 6) === 0) return LANTERN;
     if (f === 0) {
       if (s < 0) {
-        if (near) { if (abs(v) === 9 && yy <= 3) return SHELF; if (au === 15 && abs(v) <= 4 && yy === 1) return DARK; }           // biblioteca
+        if (near) { if (abs(v) === 9 && yy <= 3) return SHELF; if (au === 15 && abs(v) <= 4 && yy === 1) return SLAB_W; if (au === 16 && abs(v) <= 4 && v % 2 === 0 && yy === 1) return s < 0 ? CH_W : CH_E; }           // biblioteca: mesa de leitura e poltronas
         else {                                                                                                                      // cozinha
           if (au === 25 && abs(v) === 8 && yy === 1) return FURN;
           if (au === 25 && abs(v) === 7 && yy === 1) return BENCH;
           if (au === 22 && abs(v) <= 3 && yy === 1) return DARK;
         }
-      } else if (near) { if (au >= 14 && au <= 17 && abs(v) <= 1 && yy === 1) return DARK; }                                       // sala de jantar
+      } else if (near) { if (au >= 14 && au <= 17 && abs(v) <= 1 && yy === 1) return SLAB_W;                                          // sala de jantar: mesa
+        if (au >= 14 && au <= 17 && abs(v) === 3 && yy === 1) return v < 0 ? CH_S : CH_N; }                                 // cadeiras voltadas para a mesa
       else {                                                                                                                        // armaria
         if (au === 26 && mod(v, 3) === 0 && abs(v) <= 6 && yy === 1) return v === 0 ? GOLD : IRON;
         if (au === 26 && v === 0 && yy === 2) return LANTERN;
@@ -197,7 +199,7 @@ function mansionModule(env) {
         const b = 5 * f, row = (f % 2 === 0 ? 2 : -2) * side;
         if (dv === row && du >= -2 && du <= 2) {
           const k = du + 3;
-          if (y >= b + 1 && y <= b + k) return MARBLE;
+          if (y >= b + 1 && y <= b + k) return y === b + k ? ST_E : MARBLE;
           if (y === b + 5 && du <= 1) return 0;                                 // abertura da laje acima dos degraus
         }
       }
@@ -268,3 +270,4 @@ function mansionModule(env) {
   }
   return { near, adjust, inside, stamp, blockAt, reset, spawnMansion, toLocal, toWorld, cell, bounds: { U0, U1, V0, V1, YB, YT } };
 }
+if (typeof module !== 'undefined') module.exports = mansionModule;

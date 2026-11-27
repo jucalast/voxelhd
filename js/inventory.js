@@ -5,7 +5,7 @@ const inv = { slots: new Array(INV_SIZE).fill(null), n: {} };   // n = contagem 
 let creative = false;
 
 // ferramentas e o acendedor não empilham; todo o resto vai até 64
-function maxStack(id) { return (TOOL[id] || id === 106) ? 1 : 64; }
+function maxStack(id) { return (TOOL[id] || id === 106 || (id >= 127 && id <= 130)) ? 1 : 64; }
 
 // durabilidade: só ferramentas; ao chegar a 0 a ferramenta quebra
 const TOOL_DUR = [0, 40, 90, 180, 600];                 // por nível: madeira, pedra, ferro, diamante

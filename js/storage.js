@@ -125,7 +125,6 @@ function loadWorld(w) {
     pendingSpawn = true;
   }
   try { localStorage.setItem('voxelhd_last', w.id); } catch {}
-  requestMansion();
   renderWorlds();
 }
 async function renderWorlds() {
@@ -185,10 +184,32 @@ const newMemWorld = () => ({
   createdAt: Date.now(), updatedAt: Date.now(),
   player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: []
 });
+// mundos que acompanham o jogo (worlds/*.json, gerados por tools/): importados UMA vez para o banco (IndexedDB)
+const BUNDLED_WORLDS = ['mansao'];
+async function importBundledWorlds() {
+  let first = null;
+  for (const name of BUNDLED_WORLDS) {
+    const flag = 'voxelhd.imported.' + name;
+    try {
+      if (localStorage.getItem(flag) === '1') continue;
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = setTimeout(() => ctl && ctl.abort(), 8000);
+      const res = await fetch('worlds/' + name + '.json', ctl ? { signal: ctl.signal } : undefined); clearTimeout(tm);
+      if (!res.ok) continue;
+      const w = await res.json();
+      const have = await dbAll();
+      if (!have.some((x) => x.id === w.id)) await dbPut(w);
+      localStorage.setItem(flag, '1');
+      if (!first) first = w.id;
+    } catch (e) { /* offline, file:// ou sem armazenamento: o jogo segue sem o mundo extra */ }
+  }
+  return first;
+}
 // espera todos os scripts (drops.js, mobs.js... vêm depois deste) antes de carregar o mundo
 const bootWorld = async () => {
   let w = null;
   try {
+    const imported = await importBundledWorlds();                       // primeiro acesso: abre direto o mundo novo
+    if (imported) { try { localStorage.setItem('voxelhd_last', imported); } catch (e) { /* ignora */ } }
     const list = await dbAll();
     let lastId = null; try { lastId = localStorage.getItem('voxelhd_last'); } catch (e) { /* ignora */ }
     w = list.find((x) => x.id === lastId) || list[0];

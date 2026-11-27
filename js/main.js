@@ -325,7 +325,10 @@ function frame(now) {
     const mobHit = held === 0 ? pickMob(P.x, P.y + EYE, P.z, aimD[0], aimD[1], aimD[2], 3.6) : null;
     if (mobHit && (!target || mobHit.t <= (target.t || 0) + 0.05)) {
       brk = null; brkEl.style.display = 'none';
-      if (attackCool <= 0) { attackCool = 0.42; attackMob(mobHit.m, mobDamage(), P.x, P.z); }
+      if (attackCool <= 0) {
+        attackCool = 0.42; attackMob(mobHit.m, mobDamage(), P.x, P.z);
+        if (!creative && selTool() && selTool().k === 'sword' && invDamage(sel, 1)) toast('A espada quebrou!');
+      }
     } else if (held === 0 && target) {
       const tb = getBlock(target.x, target.y, target.z);
       if (!brk || brk.x !== target.x || brk.y !== target.y || brk.z !== target.z) brk = { x: target.x, y: target.y, z: target.z, p: 0 };
@@ -352,7 +355,7 @@ function frame(now) {
         ignite = null; held = -1; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a';
       }
     } else { brk = null; ignite = null; brkEl.style.display = 'none'; }
-    if (held === 2) { holdT -= dt; if (holdT <= 0) { placeBlock(); holdT = 0.2; } }
+    if (held === 2 && selItem() !== 129 && selItem() !== 130) { holdT -= dt; if (holdT <= 0) { placeBlock(); holdT = 0.2; } }
   } else { target = null; }
   if (target) {
     gl.useProgram(progLine);
@@ -366,6 +369,7 @@ function frame(now) {
 
   if (now - lastDbg > 250) {
     lastDbg = now;
+    updateGadget();
     let loaded = 0, meshed = 0;
     for (const c of chunks.values()) { if (c.data) loaded++; if (c.secs.length) meshed++; }
     const hour = ((timeA / (Math.PI * 2) * 24 + 6) % 24 + 24) % 24;

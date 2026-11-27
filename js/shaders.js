@@ -35,10 +35,11 @@ void main(){
   int f = fw & 7;                 // bits 0-2: face
   vSky = float((fw >> 3) & 3);    // bits 3-4: nivel de ceu (0 exposta ... 3 muito coberta)
   vBL = float(fw >> 5);           // bits 5-7: luz de bloco propagada (0..7)
-  vec3 lp = aPos.xyz;
+  vec3 lp = aPos.xyz * 0.5;       // posições/UV chegam em meias-unidades (lajes e escadas)
+  vec2 aUV = aData.xy * 0.5;
   float ao = aData.w / 255.0, lay = aData.z;
   if (f == 6) {
-float t = aData.y, seed = aData.w / 255.0;
+float t = aUV.y, seed = aData.w / 255.0;
 if (lay > 32.5) {                            // fogueira em X: chamas dançam sem deslocar a lenha
   ao = 1.0;
   vec2 pw = uEyeXZ + uOff.xz + lp.xz;
@@ -46,7 +47,7 @@ if (lay > 32.5) {                            // fogueira em X: chamas dançam se
   lp.xz += vec2(fl, -fl * 0.7);
 } else {                                     // plantas: vento com rajadas (mais forte na chuva)
   ao = 0.5 + 0.5 * t;
-  lp.y = (aPos.y - t) + t * (0.76 + 0.44 * fract(seed * 3.1));
+  lp.y = (lp.y - t) + t * (0.76 + 0.44 * fract(seed * 3.1));
   lp.xz += vec2(seed - 0.5, fract(seed * 7.3) - 0.5) * 0.34;
   vec2 pw = uEyeXZ + uOff.xz + lp.xz;
   float gust = sin(uWindT * 1.85 + pw.x * 0.28 + pw.y * 0.22) * 0.7 + 0.3 * sin(uTime * 0.7 - pw.x * 0.14 + pw.y * 0.19);
@@ -63,7 +64,7 @@ lp += vec3(gust * 0.036 + leaf * 0.014, leaf * 0.018, gust * 0.028 + cos(uTime *
   }
   vec3 p = lp + uOff;
   gl_Position = uVP * vec4(p, 1.0);
-  vUV = vec2(aData.x, -aData.y); vLayer = lay; vFace = f; vAO = ao; vRel = p;
+  vUV = vec2(aUV.x, -aUV.y); vLayer = lay; vFace = f; vAO = ao; vRel = p;
   float nl = clamp(dot(NRM[f], uL), 0.0, 1.0), slope = sqrt(1.0 - nl * nl);
   vSh = uLVP * vec4(p + uShOff + NRM[f] * (0.06 + 0.22 * slope), 1.0);   // uShOff: deslocamento da camera desde que o mapa foi desenhado
 }`;
@@ -218,7 +219,7 @@ precision highp float;
 layout(location=0) in vec4 aPos; layout(location=1) in vec4 aData;
 uniform mat4 uLVP; uniform vec3 uOff;
 out vec2 vUV; flat out float vLayer;
-void main(){ gl_Position = uLVP * vec4(aPos.xyz + uOff, 1.0); vUV = vec2(aData.x, -aData.y); vLayer = aData.z; }`,
+void main(){ gl_Position = uLVP * vec4(aPos.xyz * 0.5 + uOff, 1.0); vUV = vec2(aData.x, -aData.y) * 0.5; vLayer = aData.z; }`,
   `#version 300 es
 precision highp float; precision highp sampler2DArray;
 uniform sampler2DArray uTex; in vec2 vUV; flat in float vLayer;
