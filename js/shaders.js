@@ -189,7 +189,7 @@ if (ember > 0.01) {
 }
   }
   if (lay > 31.5 && lay < 32.5) col += alb * (2.1 + 0.35 * sin(uTime * 6.0 + vRel.x * 2.0 + vRel.z * 2.0)); // lanterna emissiva pulsante
-  if (lay > 32.5) {                                                                                       // fogueira: chamas em pixels
+  if (lay > 32.5 && lay < 33.5) {                                                                         // fogueira (camada 33): chamas em pixels
 vec2 puv = (floor(fract(uv) * 32.0) + 0.5) / 32.0;
 float t8 = floor(uTime * 9.0) / 9.0;
 float fireZone = smoothstep(0.10, 0.35, alb.r - alb.b * 1.2);
