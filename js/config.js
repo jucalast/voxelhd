@@ -1,0 +1,22 @@
+'use strict';
+/* config.js — Constantes globais do mundo e tabela de blocos */
+'use strict';
+/* =====================================================================
+   VoxelHD — motor voxel em WebGL2 puro
+   Desempenho: workers (gen + malha), greedy meshing, vértice de 8 bytes,
+   texture array, frustum culling, streaming, origem flutuante.
+   Visual: ciclo dia/noite, sombras, parallax occlusion mapping, vento na
+   vegetação, grading lo-fi/vintage (grão, tons divididos, quantização).
+   Jogo: ferramentas, minérios, inventário, fabricação, fornalha.
+   ===================================================================== */
+
+const H = 96, SECS = H / 16, SEA = 24;
+// id do bloco -> [camada topo, camada base, camada lateral]
+const BLK = {
+  1: [0, 2, 1], 2: [2, 2, 2], 3: [3, 3, 3], 4: [4, 4, 4], 5: [6, 6, 5], 6: [7, 7, 7], 7: [8, 8, 8], 8: [9, 9, 9], 9: [10, 10, 10], 10: [11, 11, 11],
+  11: [12, 12, 12], 12: [13, 13, 13], 13: [14, 14, 14], 14: [15, 15, 15],           // plantas
+  15: [16, 16, 16], 16: [17, 17, 17], 17: [8, 8, 18], 18: [19, 8, 20], 19: [22, 22, 21],
+  20: [23, 23, 23], 21: [24, 24, 24], 22: [25, 25, 25], 23: [26, 26, 26],           // minérios
+  24: [27, 27, 27], 25: [28, 28, 28], 26: [29, 29, 29], 27: [30, 30, 30], 28: [31, 31, 31], 29: [32, 32, 32],
+  30: [33, 33, 33]                                                                    // fogueira
+};

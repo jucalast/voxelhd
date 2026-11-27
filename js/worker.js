@@ -1,0 +1,256 @@
+'use strict';
+/* worker.js — Web Worker: geração de terreno + greedy meshing (serializado em Blob) */
+/* ---------------------------------------------------------------------
+   WORKER: terreno + malha
+   --------------------------------------------------------------------- */
+function workerMain() {
+  const H = 96, SECS = 6, SEA = 24;
+  const BLK = {
+    1: [0, 2, 1], 2: [2, 2, 2], 3: [3, 3, 3], 4: [4, 4, 4], 5: [6, 6, 5], 6: [7, 7, 7], 7: [8, 8, 8], 8: [9, 9, 9], 9: [10, 10, 10], 10: [11, 11, 11],
+    11: [12, 12, 12], 12: [13, 13, 13], 13: [14, 14, 14], 14: [15, 15, 15],
+    15: [16, 16, 16], 16: [17, 17, 17], 17: [8, 8, 18], 18: [19, 8, 20], 19: [22, 22, 21],
+    20: [23, 23, 23], 21: [24, 24, 24], 22: [25, 25, 25], 23: [26, 26, 26],
+    24: [27, 27, 27], 25: [28, 28, 28], 26: [29, 29, 29], 27: [30, 30, 30], 28: [31, 31, 31], 29: [32, 32, 32],
+    30: [33, 33, 33]
+  };
+  const TR = new Uint8Array(256); // transparentes p/ culling de faces
+  TR[0] = TR[6] = TR[9] = TR[10] = TR[11] = TR[12] = TR[13] = TR[14] = TR[30] = 1;
+  const PLANT_LAYER = { 11: 12, 12: 13, 13: 14, 14: 15, 30: 33 };
+
+  let SEED = 0;
+  function hash(x, z, s) {
+    let n = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul((s | 0) + SEED, 1442695041)) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177); n ^= n >>> 16;
+    return (n >>> 0) / 4294967296;
+  }
+  function vnoise(x, z, s) {
+    const x0 = Math.floor(x), z0 = Math.floor(z), fx = x - x0, fz = z - z0;
+    const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+    const a = hash(x0, z0, s), b = hash(x0 + 1, z0, s), c = hash(x0, z0 + 1, s), d = hash(x0 + 1, z0 + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function fbm(x, z, s, o) {
+    let a = 0.5, t = 0, n = 0;
+    for (let i = 0; i < o; i++) { t += vnoise(x, z, s + i) * a; n += a; a *= 0.5; x *= 2; z *= 2; }
+    return t / n;
+  }
+  function heightAt(x, z) {
+    const n1 = fbm(x / 120, z / 120, 1, 4);
+    const n2 = fbm(x / 40, z / 40, 20, 3);
+    const ridge = Math.abs(fbm(x / 220, z / 220, 40, 3) * 2 - 1);
+    const mount = Math.pow(1 - ridge, 4);
+    const h = 27 + (n1 - 0.5) * 26 + (n2 - 0.5) * 8 + mount * 34;
+    return Math.max(2, Math.min(H - 14, Math.floor(h)));
+  }
+  function ore(x, y, z) {
+    const a = x + y * 1031, b = z + y * 7919;
+    if (y <= 14 && hash(a, b, 55) < 0.0014) return 23;   // diamante
+    if (y <= 26 && hash(a, b, 56) < 0.0045) return 22;   // ouro
+    if (y <= 46 && hash(a, b, 57) < 0.016) return 21;    // ferro
+    if (hash(a, b, 58) < 0.03) return 20;                // carvão
+    return 3;
+  }
+
+  function gen(cx, cz) {
+    const data = new Uint8Array(16 * H * 16);
+    const x0 = cx * 16, z0 = cz * 16;
+    for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
+      const wx = x0 + lx, wz = z0 + lz, h = heightAt(wx, wz);
+      const beach = h <= SEA + 1, snowy = h > 56;
+      const gravel = beach && fbm(wx / 9, wz / 9, 70, 2) > 0.62;
+      const surf = beach ? (gravel ? 15 : 4) : snowy ? 3 : 1;
+      for (let y = 0; y <= h; y++) {
+        let id;
+        if (y === h) id = surf;
+        else if (beach) id = y >= h - 3 ? 4 : y >= h - 6 ? 24 : 3;
+        else if (snowy) id = 3;
+        else id = y >= h - 3 ? 2 : 3;
+        if (id === 3) id = ore(wx, y, wz);
+        data[(y * 16 + lz) * 16 + lx] = id;
+      }
+      for (let y = h + 1; y <= SEA; y++) data[(y * 16 + lz) * 16 + lx] = 10;
+      // vegetação rasteira: capim alto (mais denso em campinas), flores, samambaias
+      if (surf === 1 && h + 1 < H) {
+        const r = hash(wx, wz, 50), m = fbm(wx / 24, wz / 24, 60, 2), pT = m > 0.55 ? 0.42 : 0.07;
+        let id = 0;
+        if (r < pT) id = 11; else if (r < pT + 0.012) id = 12; else if (r < pT + 0.024) id = 13; else if (r < pT + 0.034) id = 14;
+        if (id) data[((h + 1) * 16 + lz) * 16 + lx] = id;
+      }
+    }
+    for (let tz = z0 - 2; tz < z0 + 18; tz++) for (let tx = x0 - 2; tx < x0 + 18; tx++) {
+      if (hash(tx, tz, 7) >= 0.009) continue;
+      const h = heightAt(tx, tz);
+      if (h <= SEA + 1 || h > 52) continue;
+      const th = 4 + ((hash(tx, tz, 8) * 3) | 0), top = h + th;
+      const put = (x, y, z, id, force) => {
+        const lx = x - x0, lz = z - z0;
+        if (lx < 0 || lx > 15 || lz < 0 || lz > 15 || y < 0 || y >= H) return;
+        const i = (y * 16 + lz) * 16 + lx;
+        if (force || data[i] === 0) data[i] = id;
+      };
+      for (let y = top - 2; y <= top + 1; y++) {
+        const r = y >= top ? 1 : 2;
+        for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) === r && Math.abs(dz) === r && (r === 2 || y === top + 1)) continue;
+          put(tx + dx, y, tz + dz, 6, false);
+        }
+      }
+      for (let y = h + 1; y < top; y++) put(tx, y, tz, 5, true);
+    }
+    return data;
+  }
+
+  // ---------- Greedy mesher (sólidos | água | plantas em buffers separados) ----------
+  const PW = 18;
+  let pad, CX = 0, CZ = 0;
+  const get = (x, y, z) => {
+    if (y < 0) return 1;
+    if (y >= H) return 0;
+    return pad[(y * PW + (z + 1)) * PW + (x + 1)];
+  };
+  const sol = (x, y, z) => { const id = get(x, y, z); return id !== 0 && TR[id] === 0 ? 1 : 0; };
+  const AOB = [0.42, 0.64, 0.82, 1.0];
+  const c = new Int32Array(3), q = new Int32Array(3), pos = new Int32Array(3);
+  const mask = new Int32Array(256);
+
+  function aoCorner(d, u, v, s, su, sv, y0) {
+    q[d] = c[d] + s; q[u] = c[u] + su; q[v] = c[v];
+    const s1 = sol(q[0], q[1] + y0, q[2]);
+    q[u] = c[u]; q[v] = c[v] + sv;
+    const s2 = sol(q[0], q[1] + y0, q[2]);
+    q[u] = c[u] + su; q[v] = c[v] + sv;
+    const cc = sol(q[0], q[1] + y0, q[2]);
+    return (s1 && s2) ? 0 : 3 - (s1 + s2 + cc);
+  }
+
+  function makeBuf() {
+    const B = { vb: new Uint8Array(1 << 15), vn: 0, vcount: 0, ib: new Uint32Array(1 << 13), inn: 0 };
+    B.pushV = (x, y, z, f, tu, tv, layer, light) => {
+      if (B.vn + 8 > B.vb.length) { const n = new Uint8Array(B.vb.length * 2); n.set(B.vb); B.vb = n; }
+      const vb = B.vb; let k = B.vn;
+      vb[k++] = x; vb[k++] = y; vb[k++] = z; vb[k++] = f; vb[k++] = tu; vb[k++] = tv; vb[k++] = layer; vb[k++] = light;
+      B.vn = k; return B.vcount++;
+    };
+    B.pushI = (a, b, cc) => {
+      if (B.inn + 3 > B.ib.length) { const n = new Uint32Array(B.ib.length * 2); n.set(B.ib); B.ib = n; }
+      B.ib[B.inn++] = a; B.ib[B.inn++] = b; B.ib[B.inn++] = cc;
+    };
+    B.done = () => B.inn === 0 ? null : { vtx: B.vb.slice(0, B.vn).buffer, idx: B.ib.slice(0, B.inn).buffer, n: B.inn };
+    return B;
+  }
+
+  function buildPass(y0, water) {
+    const B = makeBuf();
+    for (let d = 0; d < 3; d++) {
+      const u = (d + 1) % 3, v = (d + 2) % 3;
+      for (let si = 0; si < 2; si++) {
+        const s = si === 0 ? 1 : -1, face = d * 2 + si;
+        for (let k = 0; k < 16; k++) {
+          let n = 0, has = false;
+          for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++, n++) {
+            c[d] = k; c[u] = i; c[v] = j;
+            const x = c[0], y = c[1] + y0, z = c[2];
+            const a = get(x, y, z);
+            if (a === 0 || (a === 10) !== water || (a >= 11 && a <= 14) || a === 30) { mask[n] = 0; continue; }
+            const nb = get(x + (d === 0 ? s : 0), y + (d === 1 ? s : 0), z + (d === 2 ? s : 0));
+            if (water ? nb !== 0 : (nb !== 0 && !(TR[nb] === 1 && nb !== a))) { mask[n] = 0; continue; }
+            const layer = BLK[a][d === 1 ? (s > 0 ? 0 : 1) : 2];
+            if (water) { mask[n] = 1 | (layer << 1) | (3 << 8) | (3 << 10) | (3 << 12) | (3 << 14); has = true; continue; }
+            const a0 = aoCorner(d, u, v, s, -1, -1, y0), a1 = aoCorner(d, u, v, s, 1, -1, y0);
+            const a2 = aoCorner(d, u, v, s, 1, 1, y0), a3 = aoCorner(d, u, v, s, -1, 1, y0);
+            const noMerge = !(a0 === a1 && a1 === a2 && a2 === a3) || a === 6; // folhas: 1 quad por bloco (vento por vértice)
+            mask[n] = 1 | (layer << 1) | (a0 << 8) | (a1 << 10) | (a2 << 12) | (a3 << 14) | (noMerge ? 1 << 16 : 0);
+            has = true;
+          }
+          if (!has) continue;
+          for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+            const idx = j * 16 + i, key = mask[idx];
+            if (key === 0) continue;
+            let w = 1, h = 1;
+            if (!(key & (1 << 16))) {
+              while (i + w < 16 && mask[idx + w] === key) w++;
+              outer: while (j + h < 16) {
+                for (let x = 0; x < w; x++) if (mask[(j + h) * 16 + i + x] !== key) break outer;
+                h++;
+              }
+            }
+            for (let jj = 0; jj < h; jj++) for (let ii = 0; ii < w; ii++) mask[idx + jj * 16 + ii] = 0;
+            const layer = (key >> 1) & 63;
+            const ao = [(key >> 8) & 3, (key >> 10) & 3, (key >> 12) & 3, (key >> 14) & 3];
+            const pd = k + (s > 0 ? 1 : 0);
+            const vi = [0, 0, 0, 0];
+            for (let m = 0; m < 4; m++) {
+              const cu = m === 1 || m === 2, cv = m >= 2;
+              pos[d] = pd; pos[u] = cu ? i + w : i; pos[v] = cv ? j + h : j;
+              const tu = cu ? w : 0, tv = cv ? h : 0;
+              vi[m] = B.pushV(pos[0], pos[1], pos[2], face, d === 0 ? tv : tu, d === 0 ? tu : tv, layer, Math.round(255 * AOB[ao[m]]));
+            }
+            if (ao[0] + ao[2] > ao[1] + ao[3]) {
+              if (s > 0) { B.pushI(vi[0], vi[1], vi[2]); B.pushI(vi[0], vi[2], vi[3]); }
+              else { B.pushI(vi[0], vi[2], vi[1]); B.pushI(vi[0], vi[3], vi[2]); }
+            } else {
+              if (s > 0) { B.pushI(vi[1], vi[2], vi[3]); B.pushI(vi[1], vi[3], vi[0]); }
+              else { B.pushI(vi[1], vi[3], vi[2]); B.pushI(vi[1], vi[0], vi[3]); }
+            }
+          }
+        }
+      }
+    }
+    return B.done();
+  }
+
+  // plantas: dois quads cruzados em X (renderizados sem culling; vento no vertex shader)
+  function buildPlants(y0) {
+    const B = makeBuf();
+    for (let y = y0; y < y0 + 16; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      const id = pad[(y * PW + z + 1) * PW + x + 1];
+      if ((id < 11 || id > 14) && id !== 30) continue;
+      const layer = PLANT_LAYER[id], ly = y - y0;
+      const seed = id === 30 ? 128 : 1 + Math.floor(hash(CX * 16 + x, CZ * 16 + z, 91) * 254);
+      const quads = [[x, z, x + 1, z + 1], [x + 1, z, x, z + 1]];
+      for (const [ax, az, bx, bz] of quads) {
+        const a = B.pushV(ax, ly, az, 6, 0, 0, layer, seed);
+        const b = B.pushV(bx, ly, bz, 6, 1, 0, layer, seed);
+        const cc = B.pushV(bx, ly + 1, bz, 6, 1, 1, layer, seed);
+        const d = B.pushV(ax, ly + 1, az, 6, 0, 1, layer, seed);
+        B.pushI(a, b, cc); B.pushI(a, cc, d);
+      }
+    }
+    return B.done();
+  }
+
+  function meshSection(sy) {
+    const y0 = sy * 16;
+    let any = false, wat = false, pl = false;
+    for (let y = y0; y < y0 + 16; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      const b = pad[(y * PW + z + 1) * PW + x + 1];
+      if (b) { any = true; if (b === 10) wat = true; else if ((b >= 11 && b <= 14) || b === 30) pl = true; }
+    }
+    if (!any) return null;
+    const a = buildPass(y0, false), b = wat ? buildPass(y0, true) : null, p = pl ? buildPlants(y0) : null;
+    if (!a && !b && !p) return null;
+    return {
+      sy,
+      vtx: a && a.vtx, idx: a && a.idx, n: a ? a.n : 0,
+      wvtx: b && b.vtx, widx: b && b.idx, wn: b ? b.n : 0,
+      pvtx: p && p.vtx, pidx: p && p.idx, pn: p ? p.n : 0
+    };
+  }
+
+  self.onmessage = (e) => {
+    const m = e.data;
+    if (m.t === 'gen') {
+      if (m.seed !== undefined) SEED = m.seed | 0;
+      const data = gen(m.cx, m.cz);
+      self.postMessage({ t: 'gen', k: m.k, id: m.id, data: data.buffer }, [data.buffer]);
+    } else if (m.t === 'mesh') {
+      pad = new Uint8Array(m.pad); CX = m.cx; CZ = m.cz;
+      const secs = [], tr = [];
+      for (let sy = 0; sy < SECS; sy++) {
+        const r = meshSection(sy);
+        if (r) { secs.push(r); for (const b of [r.vtx, r.idx, r.wvtx, r.widx, r.pvtx, r.pidx]) if (b) tr.push(b); }
+      }
+      self.postMessage({ t: 'mesh', k: m.k, id: m.id, ver: m.ver, secs }, tr);
+    }
+  };
+}

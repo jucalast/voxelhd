@@ -1,0 +1,121 @@
+'use strict';
+/* items.js — Itens, ferramentas, receitas, inventário e ícones */
+/* ---------------------------------------------------------------------
+   Itens, ferramentas, inventário e fabricação
+   --------------------------------------------------------------------- */
+const NAMES = {
+  1: 'Grama', 2: 'Terra', 3: 'Pedra', 4: 'Areia', 5: 'Tronco', 6: 'Folhas', 7: 'Tábuas', 8: 'Pedregulho', 9: 'Vidro',
+  11: 'Capim alto', 12: 'Rosa', 13: 'Dente-de-leão', 14: 'Samambaia', 15: 'Cascalho', 16: 'Tijolos', 17: 'Estante', 18: 'Bancada',
+  19: 'Fornalha', 20: 'Minério de carvão', 21: 'Minério de ferro', 22: 'Minério de ouro', 23: 'Minério de diamante', 24: 'Arenito',
+  25: 'Tijolos de pedra', 26: 'Lã vermelha', 27: 'Lã amarela', 28: 'Lã branca', 29: 'Lanterna', 30: 'Fogueira',
+  100: 'Graveto', 101: 'Carvão', 102: 'Lingote de ferro', 103: 'Lingote de ouro', 104: 'Diamante', 105: 'Fibra',
+  106: 'Acendedor manual',
+  110: 'Picareta de madeira', 111: 'Picareta de pedra', 112: 'Picareta de ferro', 113: 'Machado de madeira', 114: 'Machado de pedra',
+  115: 'Machado de ferro', 116: 'Pá de madeira', 117: 'Pá de pedra', 118: 'Pá de ferro', 119: 'Picareta de diamante'
+};
+const TOOL = {
+  110: { k: 'pick', t: 1 }, 111: { k: 'pick', t: 2 }, 112: { k: 'pick', t: 3 }, 119: { k: 'pick', t: 4 },
+  113: { k: 'axe', t: 1 }, 114: { k: 'axe', t: 2 }, 115: { k: 'axe', t: 3 },
+  116: { k: 'shovel', t: 1 }, 117: { k: 'shovel', t: 2 }, 118: { k: 'shovel', t: 3 }
+};
+const TOOL_SPEED = [1, 2.5, 4, 6.5, 10];
+const HARD = {
+  1: .7, 2: .6, 3: 5, 4: .5, 5: 2.2, 6: .25, 7: 1.6, 8: 4, 9: .5, 11: 0, 12: 0, 13: 0, 14: 0, 15: .6, 16: 4, 17: 1.5, 18: 1.8, 19: 5,
+  20: 5, 21: 6, 22: 6, 23: 7, 24: 1.2, 25: 4.5, 26: .8, 27: .8, 28: .8, 29: .6, 30: .3
+};
+const BEST_TOOL = {
+  1: 'shovel', 2: 'shovel', 4: 'shovel', 15: 'shovel', 5: 'axe', 7: 'axe', 17: 'axe', 18: 'axe',
+  3: 'pick', 8: 'pick', 16: 'pick', 19: 'pick', 20: 'pick', 21: 'pick', 22: 'pick', 23: 'pick', 24: 'pick', 25: 'pick'
+};
+const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1 };
+function dropOf(id, tool) {
+  const tier = tool && tool.k === 'pick' ? tool.t : 0;
+  if ((MINTIER[id] || 0) > tier) return null;
+  switch (id) {
+    case 1: return [2, 1];
+    case 3: return [8, 1];
+    case 6: return Math.random() < 0.25 ? [100, 1] : null;
+    case 9: return null;
+    case 11: return Math.random() < 0.45 ? [105, 1] : null;
+    case 20: return [101, 1];
+    case 23: return [104, 1];
+    default: return [id, 1];
+  }
+}
+function breakTime(id, tool) {
+  let t = HARD[id] !== undefined ? HARD[id] : 1;
+  const kind = BEST_TOOL[id];
+  if (tool && kind && tool.k === kind) t /= TOOL_SPEED[tool.t];
+  if ((MINTIER[id] || 0) > (tool && tool.k === 'pick' ? tool.t : 0)) t *= 3;
+  return t;
+}
+
+const RECIPES = [
+  { out: [7, 4], need: { 5: 1 }, name: 'Tábuas' },
+  { out: [100, 4], need: { 7: 2 }, name: 'Gravetos' },
+  { out: [106, 1], need: { 100: 2 }, name: 'Acendedor manual (segure para acender)' },
+  { out: [18, 1], need: { 7: 4 }, name: 'Bancada' },
+  { out: [19, 1], need: { 8: 8 }, st: 18, name: 'Fornalha' },
+  { out: [110, 1], need: { 7: 3, 100: 2 }, st: 18 }, { out: [111, 1], need: { 8: 3, 100: 2 }, st: 18 }, { out: [112, 1], need: { 102: 3, 100: 2 }, st: 18 },
+  { out: [119, 1], need: { 104: 3, 100: 2 }, st: 18 },
+  { out: [113, 1], need: { 7: 3, 100: 2 }, st: 18 }, { out: [114, 1], need: { 8: 3, 100: 2 }, st: 18 }, { out: [115, 1], need: { 102: 3, 100: 2 }, st: 18 },
+  { out: [116, 1], need: { 7: 1, 100: 2 }, st: 18 }, { out: [117, 1], need: { 8: 1, 100: 2 }, st: 18 }, { out: [118, 1], need: { 102: 1, 100: 2 }, st: 18 },
+  { out: [29, 2], need: { 101: 1, 100: 2 }, st: 18 },
+  { out: [25, 4], need: { 3: 4 }, st: 18 },
+  { out: [24, 2], need: { 4: 4 }, st: 18 },
+  { out: [17, 1], need: { 7: 6, 100: 3 }, st: 18 },
+  { out: [28, 1], need: { 105: 4 }, st: 18, name: 'Lã branca' },
+  { out: [26, 1], need: { 28: 1, 12: 1 }, st: 18 }, { out: [27, 1], need: { 28: 1, 13: 1 }, st: 18 },
+  { out: [102, 1], need: { 21: 1, 101: 1 }, st: 19, name: 'Fundir ferro' },
+  { out: [103, 1], need: { 22: 1, 101: 1 }, st: 19, name: 'Fundir ouro' },
+  { out: [9, 2], need: { 4: 2, 101: 1 }, st: 19, name: 'Fundir vidro' },
+  { out: [3, 1], need: { 8: 1, 101: 1 }, st: 19, name: 'Fundir pedra' },
+  { out: [16, 2], need: { 2: 4, 101: 1 }, st: 19, name: 'Assar tijolos' }
+];
+const STATION_NAME = { 18: 'bancada', 19: 'fornalha' };
+
+const inv = { order: [], n: {} };
+let creative = false;
+function invAdd(id, c) { if (!inv.n[id]) { inv.n[id] = 0; inv.order.push(id); } inv.n[id] += c; updateHotbar(); }
+function invTake(id, c) {
+  if (!inv.n[id]) return;
+  inv.n[id] -= c;
+  if (inv.n[id] <= 0) { delete inv.n[id]; inv.order.splice(inv.order.indexOf(id), 1); }
+  updateHotbar();
+}
+const invHas = (id, c) => (inv.n[id] || 0) >= c;
+
+/* ---- ícones: blocos usam a textura; itens são pixel art desenhada ---- */
+const iconCache = {};
+function line(x0, y0, x1, y1) {
+  const pts = []; let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+  for (; ;) { pts.push([x0, y0]); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } return pts;
+}
+function iconOf(id) {
+  if (iconCache[id]) return iconCache[id];
+  const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  if (id < 100) {
+    x.putImageData(new ImageData(new Uint8ClampedArray(tilePixels[BLK[id][2]]), TS, TS), 0, 0);
+  } else {
+    const s = document.createElement('canvas'); s.width = s.height = 16; const g = s.getContext('2d');
+    const P = (pts, col) => { g.fillStyle = col; for (const [px, py] of pts) g.fillRect(px, py, 1, 1); };
+    const WOOD = '#8a6636', MAT = { 1: '#9a6a34', 2: '#8d8f96', 3: '#dfe1e8', 4: '#6df0e8' };
+    const handle = (x0, y0, x1, y1) => { P(line(x0, y0, x1, y1), WOOD); P(line(x0 + 1, y0, x1 + 1, y1), '#6b4a22'); };
+    if (id === 100) { handle(3, 13, 12, 4); }
+    else if (id === 101) { const pts = []; for (let yy = 4; yy < 13; yy++) for (let xx = 3; xx < 13; xx++) if (Math.hypot(xx - 7.5, yy - 8) < 4.4 + ((xx * 3 + yy * 5) % 3) * 0.3) pts.push([xx, yy]); P(pts, '#25252b'); P([[6, 6], [7, 6], [9, 8]], '#5a5a66'); }
+    else if (id === 102 || id === 103) { const b = id === 102 ? ['#cfcfd8', '#f2f2f6', '#8e8e9a'] : ['#f0c832', '#fff0a0', '#b8901c']; g.fillStyle = b[0]; g.fillRect(3, 6, 10, 5); g.fillStyle = b[1]; g.fillRect(3, 6, 10, 1); g.fillStyle = b[2]; g.fillRect(3, 10, 10, 1); }
+    else if (id === 104) { const pts = []; for (let dy = -5; dy <= 5; dy++) { const hw = 5 - Math.abs(dy); for (let dx = -hw; dx <= hw; dx++) pts.push([8 + dx, 8 + dy]); } P(pts, '#5ae6e0'); P([[6, 6], [7, 5], [5, 7]], '#d8fffd'); P([[9, 10], [10, 9], [8, 11]], '#27a8b0'); }
+    else if (id === 105) { for (const q of [[8, 13, 4, 4], [8, 13, 8, 3], [8, 13, 12, 5], [8, 13, 6, 3]]) P(line(q[0], q[1], q[2], q[3]), '#6eaa3c'); }
+    else if (id === 106) { handle(3, 13, 11, 5); handle(6, 12, 13, 8); P([[11, 4], [12, 3], [12, 5], [13, 4]], '#ff9922'); P([[11, 5], [12, 4]], '#fff088'); }
+    else if (TOOL[id]) {
+      const t = TOOL[id], col = MAT[t.t];
+      handle(3, 13, 10, 6);
+      if (t.k === 'pick') { for (const q of [[4, 5, 7, 2], [7, 2, 11, 3], [11, 3, 13, 7], [5, 6, 8, 3], [8, 3, 11, 4], [11, 4, 12, 7]]) P(line(q[0], q[1], q[2], q[3]), col); }
+      else if (t.k === 'axe') P([[8, 2], [9, 2], [10, 2], [11, 3], [9, 3], [10, 3], [11, 4], [10, 4], [9, 4], [10, 5], [11, 5], [12, 5], [9, 5], [10, 6], [11, 6]], col);
+      else P([[11, 2], [12, 2], [10, 3], [11, 3], [12, 3], [13, 3], [10, 4], [11, 4], [12, 4], [13, 4], [11, 5], [12, 5], [11, 6]], col);
+    }
+    x.drawImage(s, 0, 0, 32, 32);
+  }
+  return (iconCache[id] = c);
+}
+function iconEl(id) { const e = document.createElement('canvas'); e.width = e.height = 32; e.getContext('2d').drawImage(iconOf(id), 0, 0); return e; }

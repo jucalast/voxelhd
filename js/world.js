@@ -1,0 +1,127 @@
+'use strict';
+/* world.js — Mundo: chunks, streaming, malhas */
+/* ---------------------------------------------------------------------
+   Mundo / chunks / streaming
+   --------------------------------------------------------------------- */
+const chunks = new Map(), edits = new Map(), urgent = [];
+let R = 8, chunkIdCounter = 1, worldSeed = 0, currentWorld = null, pendingSpawn = true, dirtySave = false;
+const key = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
+const isPlant = (id) => (id >= 11 && id <= 14) || id === 30;
+const solid = (id) => id !== 0 && id !== 10 && !isPlant(id);
+
+function getBlock(x, y, z) {
+  if (y < 0) return 3;
+  if (y >= H) return 0;
+  const ch = chunks.get(key(x >> 4, z >> 4));
+  if (!ch || !ch.data) return -1;
+  return ch.data[(y * 16 + (z & 15)) * 16 + (x & 15)];
+}
+function setBlock(x, y, z, id) {
+  const cx = x >> 4, cz = z >> 4, k = key(cx, cz), ch = chunks.get(k);
+  if (!ch || !ch.data || y < 1 || y >= H) return;
+  const lx = x & 15, lz = z & 15, idx = (y * 16 + lz) * 16 + lx;
+  ch.data[idx] = id;
+  let e = edits.get(k); if (!e) edits.set(k, e = new Map()); e.set(idx, id);
+  dirtySave = true;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const okx = dx === 0 || (dx < 0 ? lx === 0 : lx === 15), okz = dz === 0 || (dz < 0 ? lz === 0 : lz === 15);
+    if (!okx || !okz) continue;
+    const n = chunks.get(key(cx + dx, cz + dz));
+    if (n && n.data) { n.ver++; urgent.push(n); }
+  }
+  if (!isPlant(id) && isPlant(getBlock(x, y + 1, z))) setBlock(x, y + 1, z, 0); // planta sem apoio some
+}
+function hasNeighbors(ch) {
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const n = chunks.get(key(ch.cx + dx, ch.cz + dz));
+    if (!n || !n.data) return false;
+  }
+  return true;
+}
+function buildPad(ch) {
+  const PW = 18, pad = new Uint8Array(PW * PW * H), src = [];
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) src.push(chunks.get(key(ch.cx + dx, ch.cz + dz)).data);
+  for (let pz = 0; pz < PW; pz++) for (let px = 0; px < PW; px++) {
+    const wx = px - 1, wz = pz - 1;
+    const sx = wx < 0 ? 0 : wx > 15 ? 2 : 1, sz = wz < 0 ? 0 : wz > 15 ? 2 : 1;
+    const d = src[sz * 3 + sx], lx = (wx + 16) & 15, lz = (wz + 16) & 15;
+    for (let y = 0; y < H; y++) pad[(y * PW + pz) * PW + px] = d[(y * 16 + lz) * 16 + lx];
+  }
+  return pad;
+}
+function requestMesh(ch) {
+  const pad = buildPad(ch);
+  ch.reqVer = ch.ver;
+  post({ t: 'mesh', k: ch.k, id: ch.id, ver: ch.ver, cx: ch.cx, cz: ch.cz, pad: pad.buffer }, [pad.buffer]);
+}
+function freeSections(ch) {
+  for (const s of ch.secs) {
+    for (const p of ['', 'w', 'p']) if (s[p + 'vao']) { gl.deleteVertexArray(s[p + 'vao']); gl.deleteBuffer(s[p + 'vbo']); gl.deleteBuffer(s[p + 'ibo']); }
+  }
+  ch.secs = [];
+}
+function makeVAO(vtx, idx) {
+  const vao = gl.createVertexArray(), vbo = gl.createBuffer(), ibo = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(vtx), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_BYTE, false, 8, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, false, 8, 4);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
+  return [vao, vbo, ibo];
+}
+function uploadMesh(ch, secs) {
+  freeSections(ch);
+  for (const s of secs) {
+    const o = { y0: s.sy * 16, count: s.n, wcount: s.wn, pcount: s.pn };
+    if (s.vtx) [o.vao, o.vbo, o.ibo] = makeVAO(s.vtx, s.idx);
+    if (s.wvtx) [o.wvao, o.wvbo, o.wibo] = makeVAO(s.wvtx, s.widx);
+    if (s.pvtx) [o.pvao, o.pvbo, o.pibo] = makeVAO(s.pvtx, s.pidx);
+    ch.secs.push(o);
+  }
+  gl.bindVertexArray(null);
+}
+
+let needList = [], lastPcx = 1e9, lastPcz = 1e9, lastR = 0;
+function rebuildNeed(pcx, pcz) {
+  needList = [];
+  const r = R + 1;
+  for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const d2 = dx * dx + dz * dz;
+    if (d2 <= r * r) needList.push({ cx: pcx + dx, cz: pcz + dz, d2 });
+  }
+  needList.sort((a, b) => a.d2 - b.d2);
+  for (const [k, ch] of chunks) {
+    const dx = ch.cx - pcx, dz = ch.cz - pcz;
+    if (dx * dx + dz * dz > (R + 3) * (R + 3)) { freeSections(ch); chunks.delete(k); }
+  }
+}
+function schedule(pcx, pcz) {
+  if (pcx !== lastPcx || pcz !== lastPcz || R !== lastR) { rebuildNeed(pcx, pcz); lastPcx = pcx; lastPcz = pcz; lastR = R; }
+  while (urgent.length) {
+    const ch = urgent.pop();
+    if (chunks.get(ch.k) === ch && ch.reqVer !== ch.ver && hasNeighbors(ch)) requestMesh(ch);
+  }
+  for (const n of needList) {
+    if (inflight >= MAX_INFLIGHT) break;
+    const k = key(n.cx, n.cz);
+    let ch = chunks.get(k);
+    if (!ch) { ch = { k, id: chunkIdCounter++, cx: n.cx, cz: n.cz, data: null, genReq: false, ver: 1, reqVer: 0, meshVer: 0, secs: [] }; chunks.set(k, ch); }
+    if (!ch.data) {
+      if (!ch.genReq) { ch.genReq = true; post({ t: 'gen', k, id: ch.id, cx: n.cx, cz: n.cz, seed: worldSeed }); }
+    } else if (n.d2 <= R * R && ch.reqVer !== ch.ver && hasNeighbors(ch)) requestMesh(ch);
+  }
+}
+function processResults(budgetMs) {
+  const t0 = performance.now();
+  while (results.length && performance.now() - t0 < budgetMs) {
+    const m = results.shift();
+    inflight--;
+    const ch = chunks.get(m.k);
+    if (!ch || ch.id !== m.id) continue;
+    if (m.t === 'gen') {
+      ch.data = new Uint8Array(m.data);
+      const e = edits.get(m.k);
+      if (e) e.forEach((id, idx) => { ch.data[idx] = id; });
+    } else if (m.ver === ch.ver) { uploadMesh(ch, m.secs); ch.meshVer = m.ver; }
+  }
+}

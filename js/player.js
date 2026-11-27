@@ -1,0 +1,102 @@
+'use strict';
+/* player.js — Jogador: física, colisão e raycast */
+/* ---------------------------------------------------------------------
+   Jogador / física
+   --------------------------------------------------------------------- */
+const P = { x: 8.5, y: 90, z: 8.5, vx: 0, vy: 0, vz: 0, yaw: 0.6, pitch: -0.1, ground: false, fly: false };
+const EYE = 1.62, HALF = 0.3, HGT = 1.8;
+let ready = false, locked = false, touchMode = !!(window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches);
+if (touchMode) document.body.classList.add('touch');
+const keys = {};
+let joyX = 0, joyY = 0, tJump = false, tDown = false;
+let fovBase = 72, sprintAmt = 0, stepOff = 0, bobPhase = 0, bobAmp = 0, stepDist = 0;
+
+function collides(x, y, z) {
+  const x0 = Math.floor(x - HALF), x1 = Math.floor(x + HALF), y0 = Math.floor(y), y1 = Math.floor(y + HGT),
+    z0 = Math.floor(z - HALF), z1 = Math.floor(z + HALF);
+  for (let yy = y0; yy <= y1; yy++) for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
+    const b = getBlock(xx, yy, zz);
+    if (b === -1 || solid(b)) return true;
+  }
+  return false;
+}
+function moveAxis(axis, delta, canStep) {
+  const steps = Math.ceil(Math.abs(delta) / 0.4) || 1, st = delta / steps;
+  for (let i = 0; i < steps; i++) {
+    const old = P[axis];
+    P[axis] += st;
+    if (!collides(P.x, P.y, P.z)) continue;
+    if (canStep && axis !== 'y' && !P.fly && (P.ground || P.vy <= 0)) {
+      const oy = P.y;
+      if (!collides(P.x, P.y + 1.0, P.z) && collides(P.x - (axis === 'x' ? st : 0), P.y - 0.05, P.z - (axis === 'z' ? st : 0))) {
+        P.y += 1.0; stepOff -= 1.0; continue;
+      }
+      P.y = oy;
+    }
+    let lo = old, hi = P[axis];
+    for (let b = 0; b < 8; b++) {
+      const mid = (lo + hi) / 2; P[axis] = mid;
+      if (collides(P.x, P.y, P.z)) hi = mid; else lo = mid;
+    }
+    P[axis] = lo;
+    if (axis === 'y') { if (st < 0) P.ground = true; P.vy = 0; }
+    else if (axis === 'x') P.vx = 0; else P.vz = 0;
+    return;
+  }
+}
+function updatePlayer(dt) {
+  dt = Math.min(dt, 0.05);
+  const eyeB = getBlock(Math.floor(P.x), Math.floor(P.y + EYE), Math.floor(P.z));
+  const feetB = getBlock(Math.floor(P.x), Math.floor(P.y + 0.3), Math.floor(P.z));
+  const inWater = eyeB === 10 || feetB === 10;
+  const f = ((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)) || -joyY, r = ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)) || joyX;
+  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
+  let wx = -sy * f + cy * r, wz = -cy * f - sy * r;
+  const len = Math.hypot(wx, wz) || 1; wx /= len; wz /= len;
+  const sprint = ((keys.ShiftLeft || keys.ShiftRight || keys.ControlLeft) && f > 0) || joyY < -0.78;
+  let speed = P.fly ? ((keys.ControlLeft || keys.ShiftLeft && f) ? 24 : 12) : (sprint ? 6.2 : 4.3);
+  if (inWater && !P.fly) speed *= 0.6;
+  const moving = Math.abs(f) > 0.08 || Math.abs(r) > 0.08;
+  const k = Math.min(1, dt * (P.ground || P.fly ? 13 : 3.5));
+  P.vx += (wx * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vx) * k;
+  P.vz += (wz * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vz) * k;
+  if (P.fly) {
+    const t = (((keys.Space || tJump) ? 1 : 0) - (((keys.ShiftLeft || keys.ShiftRight) && !f || tDown) ? 1 : 0)) * 10;
+    P.vy += (t - P.vy) * Math.min(1, dt * 10);
+  } else if (inWater) {
+    P.vy -= 6 * dt; P.vy = Math.max(P.vy, -3);
+    if (keys.Space || tJump) P.vy = 3.6;
+  } else {
+    P.vy = Math.max(P.vy - 26 * dt, -40);
+    if ((keys.Space || tJump) && P.ground) { P.vy = 8.6; P.ground = false; }
+  }
+  P.ground = false;
+  moveAxis('x', P.vx * dt, true); moveAxis('z', P.vz * dt, true); moveAxis('y', P.vy * dt, false);
+  if (P.y < -20) { P.y = 90; P.vy = 0; }
+  const hs = Math.hypot(P.vx, P.vz);
+  bobAmp += ((P.ground && !P.fly ? Math.min(1, hs / 4.3) : 0) - bobAmp) * Math.min(1, dt * 8);
+  bobPhase += hs * dt * 1.9;
+  stepOff *= Math.exp(-dt * 14);
+  sprintAmt += ((sprint && P.ground && hs > 3 ? 1 : 0) - sprintAmt) * Math.min(1, dt * 6);
+  if (P.ground && !P.fly && hs > 1) {
+    stepDist += hs * dt;
+    if (stepDist > (sprint ? 2.1 : 1.6)) { stepDist = 0; sndStep(getBlock(Math.floor(P.x), Math.floor(P.y - 0.1), Math.floor(P.z))); }
+  }
+}
+
+function raycast(ox, oy, oz, dx, dy, dz, maxD) {
+  let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+  const tdx = Math.abs(1 / (dx || 1e-9)), tdy = Math.abs(1 / (dy || 1e-9)), tdz = Math.abs(1 / (dz || 1e-9));
+  let tmx = (dx > 0 ? x + 1 - ox : ox - x) * tdx, tmy = (dy > 0 ? y + 1 - oy : oy - y) * tdy, tmz = (dz > 0 ? z + 1 - oz : oz - z) * tdz;
+  let px = x, py = y, pz = z, t = 0;
+  while (t <= maxD) {
+    const b = getBlock(x, y, z);
+    if (b > 0 && b !== 10) return { x, y, z, px, py, pz };
+    px = x; py = y; pz = z;
+    if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; }
+    else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; }
+    else { z += sz; t = tmz; tmz += tdz; }
+  }
+  return null;
+}
