@@ -31,7 +31,7 @@
       position: fixed;
       inset: 0;
       pointer-events: none;
-      background: radial-gradient(ellipse at center, transparent 50%, rgba(60, 24, 10, .22) 100%)
+      background: radial-gradient(ellipse at center, transparent 58%, rgba(10, 14, 24, .14) 100%)
     }
 
     #cross {
@@ -1245,20 +1245,20 @@
 const vec3 NRM[7] = vec3[7](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1),vec3(0,1,0));
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 `;
-    // grading aconchegante / fofo: cores vivas, luz dourada, sombras quentes (sem preto levantado = sem cinza), grão leve
+    // grading limpo e vibrante: cores puras e bonitas, contraste suave, sem filtro amarelo pesado
     const GLSL_GRADE = `
 uniform float uSeed;
 vec3 grade(vec3 c){
-  c = aces(c * 1.06);
+  c = aces(c * 1.05);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = max(mix(vec3(l), c, 1.18), 0.0);                                           // cores vivas (compensa a dessaturação do ACES)
-  c *= mix(vec3(1.04, 0.98, 1.04), vec3(1.06, 1.01, 0.90), smoothstep(0.1, 0.8, l)); // sombras rosadas, luzes douradas
-  c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.28;                                   // tira o verde neon -> verde macio
+  c = max(mix(vec3(l), c, 1.16), 0.0);                                           // cores vivas e limpas
+  c *= mix(vec3(0.98, 0.99, 1.04), vec3(1.01, 1.01, 1.00), smoothstep(0.12, 0.78, l)); // sombras frescas, luz limpa
+  c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.22;                                   // tira apenas o excesso de verde neon
   c = clamp(c, 0.0, 1.0);
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.10);                                     // contraste suave
   float g = fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453);
   c = pow(c, vec3(1.0 / 2.2));
-  c += (g - 0.5) * 0.014;                                                        // grão bem sutil
+  c += (g - 0.5) * 0.010;
   return floor(c * 128.0 + g) / 128.0;
 }
 `;
@@ -2192,17 +2192,17 @@ precision highp float; out vec4 o; void main(){ o = vec4(0.0, 0.0, 0.0, 0.7); }`
       const sun = norm3([Math.cos(a), Math.sin(a), 0.32]), sy = sun[1];
       const dayF = sstep(-0.12, 0.22, sy), twi = Math.exp(-Math.pow(sy / 0.2, 2));
       const s1 = sstep(0.0, 0.14, sy), s2 = sstep(0.0, 0.2, -sy);
-      let zen = mixv([0.006, 0.012, 0.045], [0.09, 0.30, 0.82], dayF);              // azul vivo e limpo
-      let hor = mixv([0.025, 0.035, 0.09], [0.55, 0.74, 0.96], dayF);               // horizonte azul-claro (não cinza)
+      let zen = mixv([0.006, 0.012, 0.045], [0.08, 0.30, 0.85], dayF);              // azul celeste vivo
+      let hor = mixv([0.025, 0.035, 0.09], [0.50, 0.75, 0.98], dayF);               // horizonte claro e fresco
       hor = mixv(hor, [1.0, 0.50, 0.30], twi * 0.65);                               // pôr do sol pêssego/rosado
       zen = mixv(zen, [0.30, 0.16, 0.42], twi * 0.35);
-      const sunWarm = mixv([2.6, 1.05, 0.50], [2.75, 2.35, 1.70], sstep(0.0, 0.45, sy)); // luz dourada
+      const sunWarm = mixv([2.6, 1.05, 0.50], [2.75, 2.68, 2.48], sstep(0.0, 0.40, sy)); // pôr do sol quente, dia branco/fresco
       const sunGlow = scl(sunWarm, s1);
       const L = sy >= 0 ? sun : [-sun[0], -sun[1], -sun[2]];
-      const LCol = addv(scl(sunWarm, s1), scl([0.22, 0.26, 0.48], s2));            // lua azulada, mais clara
-      let ambS = mixv([0.045, 0.055, 0.12], [0.50, 0.50, 0.62], dayF);              // sombras claras, levemente lilás
+      const LCol = addv(scl(sunWarm, s1), scl([0.22, 0.26, 0.48], s2));            // lua azulada
+      let ambS = mixv([0.045, 0.055, 0.12], [0.42, 0.56, 0.84], dayF);              // sombras frescas com azul do céu
       ambS = addv(ambS, scl([0.26, 0.12, 0.10], twi * 0.5));
-      const ambG = [ambS[0] * 0.55 + 0.09 * dayF, ambS[1] * 0.48 + 0.06 * dayF, ambS[2] * 0.34 + 0.02 * dayF]; // rebote quente do chão
+      const ambG = [ambS[0] * 0.48 + 0.05 * dayF, ambS[1] * 0.50 + 0.06 * dayF, ambS[2] * 0.38 + 0.03 * dayF]; // rebote natural do chão
       const fogC = hor, fogS = addv(hor, scl(sunWarm, 0.18 * s1));
       return { sun, L, LCol, zen, hor, sunGlow, ambS, ambG, fogC, fogS, night: 1 - dayF, sy };
     }
