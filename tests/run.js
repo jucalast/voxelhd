@@ -20,7 +20,7 @@ function test(name, fn) {
 // ---------- estrutura ----------
 const jsFiles = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.js'));
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const tags = [...html.matchAll(/<script src="js\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+const tags = [...html.matchAll(/<script src="js\/([^"?]+)(?:\?v=[0-9a-f]+)?"><\/script>/g)].map((m) => m[1]);
 
 console.log('Estrutura');
 test('todo arquivo de js/ é carregado pelo index.html (e vice-versa)', () => {
@@ -46,6 +46,11 @@ test('index.html tem os elementos que os módulos de interface procuram', () => 
   for (const id of ['hotbar', 'inv', 'cursor-item', 'tip', 'item-name', 'menu', 'btn-play', 'status', 'w-list', 'w-name', 'w-seed', 'w-create', 'w-save',
     'touch-help', 'o-weather', 'scr-main', 'scr-worlds', 'scr-options', 'scr-controls', 'quality-box', 'o-sens', 'o-fov', 'o-vol', 'o-dist', 'o-bob', 'o-fps', 'o-shadow'])
     assert.ok(html.includes('id="' + id + '"'), 'falta #' + id);
+});
+test('carimbos de versão (?v=hash) do index.html estão em dia (rode `node tools/stamp.js`)', () => {
+  const { stamped } = require(path.join(root, 'tools', 'stamp.js'));
+  assert.strictEqual(stamped(html), html, 'index.html com carimbos desatualizados');
+  assert.ok(/src="js\/main\.js\?v=[0-9a-f]{8}"/.test(html), 'main.js sem carimbo');
 });
 test('todos os módulos têm sintaxe válida', () => {
   for (const f of jsFiles) new Function(fs.readFileSync(path.join(root, 'js', f), 'utf8'));

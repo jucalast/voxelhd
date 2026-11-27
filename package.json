@@ -5,6 +5,7 @@
   "description": "Jogo voxel estilo Minecraft em WebGL2 puro, com texturas 32px, parallax, sombras e fabricação.",
   "scripts": {
     "test": "node tests/run.js",
+    "stamp": "node tools/stamp.js",
     "start": "python -m http.server 8080"
   }
 }
