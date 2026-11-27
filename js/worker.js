@@ -232,14 +232,14 @@ function workerMain() {
             }
             for (let jj = 0; jj < h; jj++) for (let ii = 0; ii < w; ii++) mask[idx + jj * 16 + ii] = 0;
             const layer = (key >> 1) & 63;
-            const ao = [(key >> 8) & 3, (key >> 10) & 3, (key >> 12) & 3, (key >> 14) & 3], skyF = SKYF[(key >> 17) & 3];
+            const ao = [(key >> 8) & 3, (key >> 10) & 3, (key >> 12) & 3, (key >> 14) & 3], skI = (key >> 17) & 3, skyF = SKYF[skI];
             const pd = k + (s > 0 ? 1 : 0);
             const vi = [0, 0, 0, 0];
             for (let m = 0; m < 4; m++) {
               const cu = m === 1 || m === 2, cv = m >= 2;
               pos[d] = pd; pos[u] = cu ? i + w : i; pos[v] = cv ? j + h : j;
               const tu = cu ? w : 0, tv = cv ? h : 0;
-              vi[m] = B.pushV(pos[0], pos[1], pos[2], face, d === 0 ? tv : tu, d === 0 ? tu : tv, layer, Math.round(255 * AOB[ao[m]] * skyF));
+              vi[m] = B.pushV(pos[0], pos[1], pos[2], face | (skI << 3), d === 0 ? tv : tu, d === 0 ? tu : tv, layer, Math.round(255 * AOB[ao[m]] * skyF));
             }
             if (ao[0] + ao[2] > ao[1] + ao[3]) {
               if (s > 0) { B.pushI(vi[0], vi[1], vi[2]); B.pushI(vi[0], vi[2], vi[3]); }

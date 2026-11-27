@@ -9,42 +9,66 @@ const wNameEl = document.getElementById('w-name'), wSeedEl = document.getElement
 worldsBox.addEventListener('click', (e) => e.stopPropagation());
 
 /* ---- Persistência em IndexedDB (múltiplos mundos) ---- */
+// Se o IndexedDB falhar ou nao responder (Safari em aba privada, armazenamento bloqueado), o jogo continua
+// com os mundos somente em memoria nesta sessao, em vez de travar em "Carregando mundos...".
 let dbP = null;
+const memWorlds = new Map();
+const DB_TIMEOUT = 2500;
+function noteNoSave() {
+  if (noteNoSave.done) return; noteNoSave.done = true;
+  toast('Salvamento indisponível neste navegador (modo privado?). O progresso vale só nesta sessão.');
+}
 function getDB() {
   if (dbP) return dbP;
   dbP = new Promise((res) => {
+    let done = false, timer = null;
+    const fin = (v) => { if (!done) { done = true; clearTimeout(timer); res(v); } };
+    timer = setTimeout(() => fin(null), DB_TIMEOUT);
+    const flag = new URLSearchParams(location.search).get('nodb');   // flags de teste: ?nodb=1 (falha) | ?nodb=hang (nao responde)
+    if (flag === 'hang') return;
+    if (flag) return fin(null);
     try {
       const req = indexedDB.open('voxelhd_db', 1);
       req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('worlds')) req.result.createObjectStore('worlds', { keyPath: 'id' }); };
-      req.onsuccess = () => res(req.result);
-      req.onerror = () => res(null);
-    } catch { res(null); }
+      req.onsuccess = () => fin(req.result);
+      req.onerror = () => fin(null);
+    } catch (e) { fin(null); }
   });
   return dbP;
 }
+const byRecent = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 async function dbAll() {
-  const db = await getDB(); if (!db) return [];
-  return new Promise((res) => {
-    const tx = db.transaction('worlds', 'readonly').objectStore('worlds').getAll();
-    tx.onsuccess = () => res((tx.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
-    tx.onerror = () => res([]);
-  });
+  const db = await getDB();
+  if (!db) { noteNoSave(); return [...memWorlds.values()].sort(byRecent); }
+  try {
+    return await new Promise((res) => {
+      const tx = db.transaction('worlds', 'readonly').objectStore('worlds').getAll();
+      tx.onsuccess = () => res((tx.result || []).sort(byRecent));
+      tx.onerror = () => res([]);
+    });
+  } catch (e) { noteNoSave(); return [...memWorlds.values()].sort(byRecent); }
 }
 async function dbPut(w) {
-  const db = await getDB(); if (!db) return;
-  return new Promise((res) => {
-    const tx = db.transaction('worlds', 'readwrite');
-    tx.objectStore('worlds').put(w);
-    tx.oncomplete = () => res(true); tx.onerror = () => res(false);
-  });
+  const db = await getDB();
+  if (!db) { noteNoSave(); memWorlds.set(w.id, w); return false; }
+  try {
+    return await new Promise((res) => {
+      const tx = db.transaction('worlds', 'readwrite');
+      tx.objectStore('worlds').put(w);
+      tx.oncomplete = () => res(true); tx.onerror = () => res(false);
+    });
+  } catch (e) { memWorlds.set(w.id, w); return false; }
 }
 async function dbDel(id) {
+  memWorlds.delete(id);
   const db = await getDB(); if (!db) return;
-  return new Promise((res) => {
-    const tx = db.transaction('worlds', 'readwrite');
-    tx.objectStore('worlds').delete(id);
-    tx.oncomplete = () => res(true); tx.onerror = () => res(false);
-  });
+  try {
+    return await new Promise((res) => {
+      const tx = db.transaction('worlds', 'readwrite');
+      tx.objectStore('worlds').delete(id);
+      tx.oncomplete = () => res(true); tx.onerror = () => res(false);
+    });
+  } catch (e) { return false; }
 }
 function snapshotWorld() {
   if (!currentWorld) return null;
@@ -155,19 +179,22 @@ document.getElementById('w-create').addEventListener('click', async (e) => {
   toast('Novo mundo criado: ' + w.name);
 });
 document.getElementById('w-save').addEventListener('click', (e) => { e.stopPropagation(); saveCurrentWorld(true); });
+const newMemWorld = () => ({
+  id: 'w_' + Date.now(), name: 'Mundo 1', seed: Math.floor(Math.random() * 999999),
+  createdAt: Date.now(), updatedAt: Date.now(),
+  player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: []
+});
 (async () => {
-  const list = await dbAll();
-  let lastId = null; try { lastId = localStorage.getItem('voxelhd_last'); } catch {}
-  let w = list.find((x) => x.id === lastId) || list[0];
-  if (!w) {
-    w = {
-      id: 'w_' + Date.now(), name: 'Mundo 1', seed: Math.floor(Math.random() * 999999),
-      createdAt: Date.now(), updatedAt: Date.now(),
-      player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: []
-    };
-    await dbPut(w);
-  }
-  loadWorld(w);
+  let w = null;
+  try {
+    const list = await dbAll();
+    let lastId = null; try { lastId = localStorage.getItem('voxelhd_last'); } catch (e) { /* ignora */ }
+    w = list.find((x) => x.id === lastId) || list[0];
+    if (!w) { w = newMemWorld(); await dbPut(w); }
+  } catch (e) { w = null; }
+  loadWorld(w || newMemWorld());     // sempre carrega um mundo, mesmo sem armazenamento
 })();
+// rede de seguranca: se nenhum mundo carregou em 6 s (algo travou), cria um em memoria
+setTimeout(() => { if (!currentWorld) { loadWorld(newMemWorld()); noteNoSave(); } }, 6000);
 window.addEventListener('pagehide', () => { saveCurrentWorld(false); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveCurrentWorld(false); });

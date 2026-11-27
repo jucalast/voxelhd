@@ -4,7 +4,7 @@ function startPlay(isTouch) {
   if (!ready) return;
   everPlayed = true;
   audioInit(); if (AC && AC.state === 'suspended') AC.resume();
-  if (isTouch) {
+  if (isTouch || touchMode || !canvas.requestPointerLock) {
     touchMode = true; document.body.classList.add('touch', 'playing');
     locked = true; menu.style.display = 'none';
   } else {

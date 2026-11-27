@@ -7,9 +7,14 @@ const assert = require('assert');
 
 const root = path.join(__dirname, '..');
 let passed = 0;
+const pending = [];
 function test(name, fn) {
-  try { fn(); passed++; console.log('  ok  ' + name); }
-  catch (e) { console.error('  FALHOU  ' + name + '\n    ' + (e && e.stack || e)); process.exitCode = 1; }
+  const ok = () => { passed++; console.log('  ok  ' + name); };
+  const bad = (e) => { console.error('  FALHOU  ' + name + '\n    ' + (e && e.stack || e)); process.exitCode = 1; };
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') pending.push(r.then(ok, bad)); else ok();
+  } catch (e) { bad(e); }
 }
 
 // ---------- estrutura ----------
@@ -282,7 +287,44 @@ test('luz do céu: faces de caverna ficam escuras e o topo exposto fica 100% cla
   assert.strictEqual(max, 255, 'sem face totalmente iluminada');
   assert.ok(min < 70, 'faces de caverna deveriam ser escuras, mínimo = ' + min);
 });
+test('cada face leva o nível de céu nos bits altos do byte de face (0 = exposta, 3 = muito coberta)', () => {
+  const [cx, cz] = grid[caveChunk]; const r = meshChunk(gridData[caveChunk], cx, cz);
+  const levels = new Set();
+  for (const sec of r.secs) if (sec.vtx) { const v = new Uint8Array(sec.vtx); for (let i = 3; i < v.length; i += 8) { assert.ok((v[i] & 7) <= 5, 'face inválida'); levels.add(v[i] >> 3); } }
+  assert.ok(levels.has(0) && levels.has(3), 'níveis vistos: ' + [...levels]);
+});
 console.log('  (geração: ' + genMs.toFixed(1) + ' ms/chunk · cavernas: ' + (100 * stats.caveCells / stats.underground).toFixed(1) + '% do subsolo)');
+
+// ---------- persistência: IndexedDB com tempo limite e alternativa em memória ----------
+console.log('Persistência (storage.js)');
+function loadDb(search, indexedDB) {
+  const code = fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8');
+  const a = code.indexOf('let dbP = null;'), b = code.indexOf('function snapshotWorld()');
+  const block = code.slice(a, b).replace('const DB_TIMEOUT = 2500;', 'const DB_TIMEOUT = 40;');
+  const toasts = [];
+  const api = new Function('location', 'indexedDB', 'toast', block + '\nreturn { dbAll, dbPut, dbDel, memWorlds };')({ search }, indexedDB, (m) => toasts.push(m));
+  return Object.assign(api, { toasts });
+}
+test('IndexedDB que nunca responde (iOS): cai no tempo limite e o jogo segue com mundos em memória', async () => {
+  const D = loadDb('', { open: () => ({}) });                 // open() sem nenhum callback = travado
+  assert.deepStrictEqual(await D.dbAll(), []);
+  await D.dbPut({ id: 'a', name: 'Teste', updatedAt: 1 });
+  assert.strictEqual((await D.dbAll()).length, 1);
+  assert.strictEqual(D.toasts.length, 1, 'deveria avisar uma única vez');
+});
+test('IndexedDB que lança exceção (modo privado) também cai para a memória', async () => {
+  const D = loadDb('', { open: () => { throw new Error('SecurityError'); } });
+  await D.dbPut({ id: 'x', name: 'Mundo', updatedAt: 5 });
+  assert.strictEqual((await D.dbAll())[0].id, 'x');
+  await D.dbDel('x');
+  assert.strictEqual((await D.dbAll()).length, 0);
+});
+test('flags de teste ?nodb=1 e ?nodb=hang simulam as falhas', async () => {
+  const a = loadDb('?nodb=1', { open: () => { throw new Error('não deveria chamar'); } });
+  await a.dbPut({ id: '1', updatedAt: 1 }); assert.strictEqual((await a.dbAll()).length, 1);
+  const b = loadDb('?nodb=hang', { open: () => { throw new Error('não deveria chamar'); } });
+  assert.deepStrictEqual(await b.dbAll(), []);
+});
 
 // ---------- qualidade / resolução dinâmica (settings.js com ambiente simulado) ----------
 console.log('Qualidade (settings.js)');
@@ -406,4 +448,4 @@ test('invFindHotbar só procura nos 9 primeiros slots', () => {
   assert.strictEqual(I.invFindHotbar(3), -1);        // está no slot 33 (mochila)
 });
 
-console.log('\n' + passed + ' testes passaram' + (process.exitCode ? ' (com falhas)' : ''));
+Promise.all(pending).then(() => console.log('\n' + passed + ' testes passaram' + (process.exitCode ? ' (com falhas)' : '')));

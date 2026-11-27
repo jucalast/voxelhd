@@ -117,6 +117,9 @@ apenas blocos conhecidos, e que os buffers de malha são consistentes (índices 
 
 ## Saves
 
+Se o navegador bloquear o IndexedDB (ex.: Safari em aba privada) ou ele não responder em 2,5 s, o jogo abre mesmo assim
+com o mundo só em memória e avisa que o progresso vale apenas naquela sessão. Para testar: `?nodb=1` (falha) ou `?nodb=hang` (não responde).
+
 Os mundos ficam no IndexedDB do navegador (várias seeds/mundos). Há autosave periódico e ao fechar/ocultar a aba.
 O formato tem campo de versão (`v`); o inventário é salvo como lista de slots (v3) e saves antigos
 (`{order, n}`) são migrados automaticamente.

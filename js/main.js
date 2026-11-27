@@ -5,6 +5,7 @@ let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 0, lastDbg = 0, tris =
 // buffers reutilizados a cada quadro (evita coleta de lixo em maquinas fracas)
 const _V = new Float32Array(16), _Pm = new Float32Array(16), _VP = new Float32Array(16);
 const _LVP = new Float32Array(16), _lastLVP = new Float32Array(16), _vis = [];
+let windPhase = 0;   // fase do vento acumulada (muda de velocidade sem saltos ao trocar o clima)
 let shFrames = 99, shLastRev = -1, shEx = 0, shEy = 0, shEz = 0;   // estado do mapa de sombras reaproveitado
 updateHotbar();
 
@@ -25,6 +26,7 @@ function frame(now) {
   coldAmt += ((weatherMode >= 1 ? 1 : 0) - coldAmt) * Math.min(1, dt * 0.45);
   rainAmt += ((weatherMode === 2 ? 1 : 0) - rainAmt) * Math.min(1, dt * 0.45);
   const windAmt = 1.0 + coldAmt * 0.5 + rainAmt * 1.1;
+  windPhase += dt * windAmt;
   const seed = Math.random() * 100;
 
   const pcx = Math.floor(P.x) >> 4, pcz = Math.floor(P.z) >> 4;
@@ -180,7 +182,7 @@ function frame(now) {
   gl.uniform3fv(UW.uFogC, fogC); gl.uniform3fv(UW.uFogS, fogS); gl.uniform3fv(UW.uSun, S.sun);
   gl.uniform2f(UW.uFogR, fogNear, fogFar); gl.uniform2f(UW.uEyeXZ, ex, ez);
   gl.uniform1f(UW.uShOn, useShadow ? 1 : 0); gl.uniform1f(UW.uShTexel, 1 / SM);
-  gl.uniform1f(UW.uTime, gameTime); gl.uniform1f(UW.uSeed, seed); gl.uniform1f(UW.uCold, coldAmt); gl.uniform1f(UW.uWind, windAmt);
+  gl.uniform1f(UW.uTime, gameTime); gl.uniform1f(UW.uSeed, seed); gl.uniform1f(UW.uCold, coldAmt); gl.uniform1f(UW.uWind, windAmt); gl.uniform1f(UW.uWindT, windPhase);
   gl.uniform4fv(UW.uLights, lightArr); gl.uniform1i(UW.uLightN, lightN);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.uniform1i(UW.uTex, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(UW.uShadow, 1);

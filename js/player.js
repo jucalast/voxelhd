@@ -5,7 +5,10 @@
    --------------------------------------------------------------------- */
 const P = { x: 8.5, y: 90, z: 8.5, vx: 0, vy: 0, vz: 0, yaw: 0.6, pitch: -0.1, ground: false, fly: false };
 const EYE = 1.62, HALF = 0.3, HGT = 1.8;
-let ready = false, locked = false, touchMode = !!(window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches);
+// toque: celulares/tablets (inclui iPadOS que se apresenta como Mac) ou navegador sem Pointer Lock (iOS Safari)
+const _mm = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+const _iosLike = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let ready = false, locked = false, touchMode = (_mm('(pointer: coarse)') && _mm('(hover: none)')) || _iosLike || !canvas.requestPointerLock;
 if (touchMode) document.body.classList.add('touch');
 const keys = {};
 let joyX = 0, joyY = 0, tJump = false, tDown = false;

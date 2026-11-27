@@ -27,11 +27,13 @@ const WORLD_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 aPos;
 layout(location=1) in vec4 aData;
-uniform mat4 uVP; uniform mat4 uLVP; uniform vec3 uOff; uniform vec3 uL; uniform vec2 uEyeXZ; uniform float uTime; uniform float uWind; uniform vec3 uShOff;
-out vec2 vUV; flat out float vLayer; flat out int vFace; out float vAO; out vec3 vRel; out vec4 vSh;
+uniform mat4 uVP; uniform mat4 uLVP; uniform vec3 uOff; uniform vec3 uL; uniform vec2 uEyeXZ; uniform float uTime; uniform float uWind; uniform float uWindT; uniform vec3 uShOff;
+out vec2 vUV; flat out float vLayer; flat out int vFace; flat out float vSky; out float vAO; out vec3 vRel; out vec4 vSh;
 ${GLSL_COMMON}
 void main(){
-  int f = int(aPos.w + 0.5);
+  int fw = int(aPos.w + 0.5);
+  int f = fw & 7;                 // bits 0-2: face
+  vSky = float(fw >> 3);          // bits 3-4: nivel de ceu (0 exposta ... 3 muito coberta)
   vec3 lp = aPos.xyz;
   float ao = aData.w / 255.0, lay = aData.z;
   if (f == 6) {
@@ -46,16 +48,16 @@ if (lay > 32.5) {                            // fogueira em X: chamas dançam se
   lp.y = (aPos.y - t) + t * (0.76 + 0.44 * fract(seed * 3.1));
   lp.xz += vec2(seed - 0.5, fract(seed * 7.3) - 0.5) * 0.34;
   vec2 pw = uEyeXZ + uOff.xz + lp.xz;
-  float gust = sin(uTime * (1.85 * uWind) + pw.x * 0.28 + pw.y * 0.22) * 0.7 + 0.3 * sin(uTime * 0.7 - pw.x * 0.14 + pw.y * 0.19);
-  float flutter = sin(uTime * (4.2 * uWind) + pw.x * 1.3 + pw.y * 1.1 + seed * 6.28) * 0.28;
+  float gust = sin(uWindT * 1.85 + pw.x * 0.28 + pw.y * 0.22) * 0.7 + 0.3 * sin(uTime * 0.7 - pw.x * 0.14 + pw.y * 0.19);
+  float flutter = sin(uWindT * 4.2 + pw.x * 1.3 + pw.y * 1.1 + seed * 6.28) * 0.28;
   float bend = (gust + flutter) * 0.18 * uWind * (t * t);
   lp.xz += vec2(bend, bend * 0.52);
   lp.y -= abs(bend) * 0.18;
 }
   } else if (lay > 6.5 && lay < 7.5) {           // folhas balançando ao vento
 vec2 pw = uEyeXZ + uOff.xz + lp.xz;
-float gust = sin(uTime * (1.7 * uWind) + pw.x * 0.45 + pw.y * 0.38 + lp.y * 0.35);
-float leaf = sin(uTime * (3.8 * uWind) + pw.x * 1.7 + pw.y * 1.4 + lp.y * 1.2);
+float gust = sin(uWindT * 1.7 + pw.x * 0.45 + pw.y * 0.38 + lp.y * 0.35);
+float leaf = sin(uWindT * 3.8 + pw.x * 1.7 + pw.y * 1.4 + lp.y * 1.2);
 lp += vec3(gust * 0.036 + leaf * 0.014, leaf * 0.018, gust * 0.028 + cos(uTime * 2.1 + pw.y) * 0.014) * uWind;
   }
   vec3 p = lp + uOff;
@@ -69,7 +71,7 @@ precision highp float; precision highp int; precision highp sampler2DArray; prec
 uniform sampler2DArray uTex, uNorm; uniform sampler2DShadow uShadow;
 uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime; uniform vec4 uPom; // uPom = passos max, passos min, distancia, passos autossombra
 uniform vec4 uLights[8]; uniform int uLightN;
-in vec2 vUV; flat in float vLayer; flat in int vFace; in float vAO; in vec3 vRel; in vec4 vSh;
+in vec2 vUV; flat in float vLayer; flat in int vFace; flat in float vSky; in float vAO; in vec3 vRel; in vec4 vSh;
 out vec4 o;
 ${GLSL_COMMON}
 ${GLSL_GRADE}
@@ -160,7 +162,9 @@ sh2 = mix(1.0, occ, clamp(amp / 0.05, 0.0, 1.0) * smoothstep(0.1, 0.4, ndg));
   }
   float ndl = plant ? (0.5 + 0.5 * max(uL.y, 0.0)) : max(dot(N, uL), 0.0) * facing;
   float sh = (uShOn > 0.5 && ndl > 0.0 && (plant || ndg > 0.12)) ? shadowTerm(plant ? max(ndg, 0.5) : ndg) : 1.0;
-  vec3 direct = uLCol * ndl * sh * sh2 * mix(0.7, 1.0, vAO) * mix(0.7, 1.0, cav);
+  // sol direto: exposto = 1; coberto depende do mapa de sombras (entradas); muito coberto = 0. Sem sombras, coberto = escuro.
+  float skyOpen = vSky < 0.5 ? 1.0 : vSky < 1.5 ? (uShOn > 0.5 ? 1.0 : 0.15) : vSky < 2.5 ? (uShOn > 0.5 ? 1.0 : 0.0) : 0.0;
+  vec3 direct = uLCol * ndl * sh * sh2 * skyOpen * mix(0.7, 1.0, vAO) * mix(0.7, 1.0, cav);
   vec3 amb = mix(uAmbG, uAmbS, N.y * 0.5 + 0.5) * vAO * cav;
   vec3 trans = (abs(lay - 7.0) < 0.5) ? uLCol * 0.30 * max(-ndg, 0.0) * mix(0.5, 1.0, vAO) : vec3(0.0);  // luz atravessando as folhas
   vec3 col = alb * (direct + trans + amb);
@@ -309,7 +313,7 @@ void main(){
   o = vec4(grade(uCol * shade), uAlpha * (1.0 - d * 0.45));
 }`);
 
-const UW = uniforms(progWorld, ['uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uPom', 'uShOff', 'uTime', 'uSeed', 'uCold', 'uWind', 'uLights', 'uLightN']);
+const UW = uniforms(progWorld, ['uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uPom', 'uShOff', 'uTime', 'uSeed', 'uCold', 'uWind', 'uWindT', 'uLights', 'uLightN']);
 const US = uniforms(progShadow, ['uLVP', 'uOff', 'uTex']);
 const UT = uniforms(progWater, ['uVP', 'uLVP', 'uOff', 'uL', 'uLCol', 'uAmbS', 'uFogC', 'uFogS', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uFogR', 'uEyeXZ', 'uTime', 'uSeed', 'uCold', 'uWind']);
 const UK = uniforms(progSky, ['uF', 'uR', 'uU', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uAmbS', 'uTan', 'uAsp', 'uNight', 'uTime', 'uEyeY', 'uCloudH', 'uEyeXZ', 'uSeed', 'uCold']);
