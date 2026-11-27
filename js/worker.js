@@ -154,6 +154,11 @@ function workerMain() {
   // luz do céu por face: 1 = exposta ao céu; menor quanto mais fundo/coberta (cavernas ficam escuras)
   const SKYF = [1.0, 0.55, 0.32, 0.2];
   const TOP = new Int16Array(PW * PW);   // y do bloco opaco mais alto de cada coluna (-1 = nenhum)
+  // luz de bloco: propagacao por inundacao a partir de emissores, numa area ampliada (±7 blocos)
+  const LW = 30, LO = 7;
+  const EMIT = new Uint8Array(256); EMIT[29] = 7; EMIT[30] = 7; EMIT[19] = 5;   // lanterna, fogueira, fornalha
+  const lightBuf = new Uint8Array(LW * LW * H), padBuf = new Uint8Array(PW * PW * H), lq = new Int32Array(LW * LW * H);
+  let lpad = null, light = null;
   const c = new Int32Array(3), q = new Int32Array(3), pos = new Int32Array(3);
   const mask = new Int32Array(256);
 
@@ -173,6 +178,30 @@ function workerMain() {
       while (y >= 0) { const id = pad[(y * PW + pz) * PW + px]; if (id !== 0 && TR[id] === 0) break; y--; }
       TOP[pz * PW + px] = y;
     }
+  }
+
+  // niveis 0..7 (um a menos por bloco); blocos opacos barram a luz. light = null se nao ha emissores por perto.
+  function computeLight() {
+    light = null;
+    let n = 0, any = false;
+    const N = LW * LW * H;
+    for (let i = 0; i < N; i++) if (EMIT[lpad[i]]) { if (!any) { lightBuf.fill(0); any = true; } lightBuf[i] = EMIT[lpad[i]]; lq[n++] = i; }
+    if (!any) return;
+    for (let h = 0; h < n; h++) {
+      const i = lq[h], l = lightBuf[i];
+      if (l <= 1) continue;
+      const x = i % LW, t = (i - x) / LW, z = t % LW, y = (t - z) / LW;
+      for (let k = 0; k < 6; k++) {
+        const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0), nz = z + (k === 4 ? 1 : k === 5 ? -1 : 0);
+        if (nx < 0 || nx >= LW || nz < 0 || nz >= LW || ny < 0 || ny >= H) continue;
+        const j = (ny * LW + nz) * LW + nx;
+        if (lightBuf[j] >= l - 1) continue;
+        const id = lpad[j];
+        if (id !== 0 && TR[id] === 0) continue;              // bloco opaco barra a luz
+        lightBuf[j] = l - 1; lq[n++] = j;
+      }
+    }
+    light = lightBuf;
   }
 
   function makeBuf() {
@@ -215,7 +244,8 @@ function workerMain() {
             const ay = y + (d === 1 ? s : 0), tcol = TOP[((z + (d === 2 ? s : 0)) + 1) * PW + ((x + (d === 0 ? s : 0)) + 1)];
             let sk = 0;
             if (ay <= tcol) { const dep = tcol - ay; sk = dep <= 1 ? 1 : dep <= 4 ? 2 : 3; }
-            mask[n] = 1 | (layer << 1) | (a0 << 8) | (a1 << 10) | (a2 << 12) | (a3 << 14) | (noMerge ? 1 << 16 : 0) | (sk << 17);
+            const bl = (light && ay >= 0 && ay < H) ? light[(ay * LW + (z + (d === 2 ? s : 0) + LO)) * LW + (x + (d === 0 ? s : 0) + LO)] : 0;
+            mask[n] = 1 | (layer << 1) | (a0 << 8) | (a1 << 10) | (a2 << 12) | (a3 << 14) | (noMerge ? 1 << 16 : 0) | (sk << 17) | (bl << 19);
             has = true;
           }
           if (!has) continue;
@@ -232,14 +262,14 @@ function workerMain() {
             }
             for (let jj = 0; jj < h; jj++) for (let ii = 0; ii < w; ii++) mask[idx + jj * 16 + ii] = 0;
             const layer = (key >> 1) & 63;
-            const ao = [(key >> 8) & 3, (key >> 10) & 3, (key >> 12) & 3, (key >> 14) & 3], skI = (key >> 17) & 3, skyF = SKYF[skI];
+            const ao = [(key >> 8) & 3, (key >> 10) & 3, (key >> 12) & 3, (key >> 14) & 3], skI = (key >> 17) & 3, skyF = SKYF[skI], blv = (key >> 19) & 7;
             const pd = k + (s > 0 ? 1 : 0);
             const vi = [0, 0, 0, 0];
             for (let m = 0; m < 4; m++) {
               const cu = m === 1 || m === 2, cv = m >= 2;
               pos[d] = pd; pos[u] = cu ? i + w : i; pos[v] = cv ? j + h : j;
               const tu = cu ? w : 0, tv = cv ? h : 0;
-              vi[m] = B.pushV(pos[0], pos[1], pos[2], face | (skI << 3), d === 0 ? tv : tu, d === 0 ? tu : tv, layer, Math.round(255 * AOB[ao[m]] * skyF));
+              vi[m] = B.pushV(pos[0], pos[1], pos[2], face | (skI << 3) | (blv << 5), d === 0 ? tv : tu, d === 0 ? tu : tv, layer, Math.round(255 * AOB[ao[m]] * skyF));
             }
             if (ao[0] + ao[2] > ao[1] + ao[3]) {
               if (s > 0) { B.pushI(vi[0], vi[1], vi[2]); B.pushI(vi[0], vi[2], vi[3]); }
@@ -263,12 +293,13 @@ function workerMain() {
       if ((id < 11 || id > 14) && id !== 30) continue;
       const layer = PLANT_LAYER[id], ly = y - y0;
       const seed = id === 30 ? 128 : 1 + Math.floor(hash(CX * 16 + x, CZ * 16 + z, 91) * 254);
+      const pf = 6 | ((light ? light[(y * LW + (z + LO)) * LW + (x + LO)] : 0) << 5);   // face 6 (planta) + luz de bloco
       const quads = [[x, z, x + 1, z + 1], [x + 1, z, x, z + 1]];
       for (const [ax, az, bx, bz] of quads) {
-        const a = B.pushV(ax, ly, az, 6, 0, 0, layer, seed);
-        const b = B.pushV(bx, ly, bz, 6, 1, 0, layer, seed);
-        const cc = B.pushV(bx, ly + 1, bz, 6, 1, 1, layer, seed);
-        const d = B.pushV(ax, ly + 1, az, 6, 0, 1, layer, seed);
+        const a = B.pushV(ax, ly, az, pf, 0, 0, layer, seed);
+        const b = B.pushV(bx, ly, bz, pf, 1, 0, layer, seed);
+        const cc = B.pushV(bx, ly + 1, bz, pf, 1, 1, layer, seed);
+        const d = B.pushV(ax, ly + 1, az, pf, 0, 1, layer, seed);
         B.pushI(a, b, cc); B.pushI(a, cc, d);
       }
     }
@@ -300,7 +331,13 @@ function workerMain() {
       const data = gen(m.cx, m.cz);
       self.postMessage({ t: 'gen', k: m.k, id: m.id, data: data.buffer }, [data.buffer]);
     } else if (m.t === 'mesh') {
-      pad = new Uint8Array(m.pad); CX = m.cx; CZ = m.cz; computeTop();
+      lpad = new Uint8Array(m.pad); CX = m.cx; CZ = m.cz;               // 30x30 (±7 blocos)
+      pad = padBuf;                                                    // janela 18x18 usada pelo mesher
+      for (let y = 0; y < H; y++) for (let z = 0; z < PW; z++) {
+        const so = (y * LW + (z + LO - 1)) * LW + (LO - 1), dO = (y * PW + z) * PW;
+        for (let x = 0; x < PW; x++) pad[dO + x] = lpad[so + x];
+      }
+      computeTop(); computeLight();
       const secs = [], tr = [];
       for (let sy = 0; sy < SECS; sy++) {
         const r = meshSection(sy);

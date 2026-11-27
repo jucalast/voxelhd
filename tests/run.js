@@ -65,9 +65,16 @@ function genChunk(cx, cz) {
   self.onmessage({ data: { t: 'gen', k: 1, id: 1, cx, cz } });
   return new Uint8Array(out.pop().data);
 }
-function meshChunk(data, cx, cz) {
-  const PW = 18, H = 96, pad = new Uint8Array(PW * PW * H);
-  for (let y = 0; y < H; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) pad[(y * PW + z + 1) * PW + x + 1] = data[(y * 16 + z) * 16 + x];
+// janela de (16 + 2*7)² colunas, como em world.js; `neighbors(dx, dz)` devolve os dados do chunk vizinho (ou undefined = vazio)
+function meshChunk(data, cx, cz, neighbors) {
+  const PW = 30, PO = 7, H = 96, pad = new Uint8Array(PW * PW * H);
+  for (let pz = 0; pz < PW; pz++) for (let px = 0; px < PW; px++) {
+    const wx = px - PO, wz = pz - PO, dx = wx < 0 ? -1 : wx > 15 ? 1 : 0, dz = wz < 0 ? -1 : wz > 15 ? 1 : 0;
+    const d = dx === 0 && dz === 0 ? data : (neighbors ? neighbors(dx, dz) : undefined);
+    if (!d) continue;
+    const lx = (wx + 16) & 15, lz = (wz + 16) & 15;
+    for (let y = 0; y < H; y++) pad[(y * PW + pz) * PW + px] = d[(y * 16 + lz) * 16 + lx];
+  }
   self.onmessage({ data: { t: 'mesh', k: 1, id: 1, ver: 1, cx, cz, pad: pad.buffer } });
   return out.pop();
 }
@@ -334,6 +341,62 @@ test('walk + place ao mesmo tempo: o dedo esquerdo anda enquanto o direito coloc
   T.touchStart(2, 650, 150, 10); T.advance(50); T.touchEnd(2, T.env.t, false);
   assert.strictEqual(T.calls.placed, 1);
   assert.ok(T.state().joyY < 0, 'o joystick deveria continuar ativo');
+});
+
+// ---------- luz de bloco propagada ----------
+console.log('Luz de bloco (worker)');
+const stoneChunk = (h) => { const d = new Uint8Array(16 * 96 * 16); for (let y = 0; y <= h; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) d[(y * 16 + z) * 16 + x] = 3; return d; };
+// nivel de luz (bits 5-7 do byte de face) das faces cujo vértice cai perto de (x, y, z) locais
+function lightLevels(res) {
+  const lv = [];
+  for (const sec of res.secs) if (sec.vtx) {
+    const v = new Uint8Array(sec.vtx);
+    for (let i = 0; i < v.length; i += 8) lv.push({ x: v[i], y: v[i + 1] + sec.sy * 16, z: v[i + 2], bl: v[i + 3] >> 5 });
+  }
+  return lv;
+}
+const nearestLevel = (lv, x, y, z) => { let best = null, bd = 1e9; for (const p of lv) { const d = Math.abs(p.x - x) + Math.abs(p.y - y) + Math.abs(p.z - z); if (d < bd) { bd = d; best = p; } } return best.bl; };
+test('sem emissores nenhuma face recebe luz de bloco', () => {
+  const lv = lightLevels(meshChunk(stoneChunk(20), 0, 0));
+  assert.ok(lv.length > 0 && lv.every((p) => p.bl === 0));
+});
+test('lanterna ilumina as faces vizinhas e a luz diminui com a distância', () => {
+  const d = stoneChunk(20);
+  for (let y = 21; y <= 28; y++) for (let z = 4; z <= 12; z++) for (let x = 2; x <= 14; x++) d[(y * 16 + z) * 16 + x] = 0;   // sala de ar
+  d[(21 * 16 + 8) * 16 + 8] = 29;                                          // lanterna no chão
+  const lv = lightLevels(meshChunk(d, 0, 0));
+  const perto = nearestLevel(lv, 8, 22, 8), medio = nearestLevel(lv, 12, 21, 8), longe = nearestLevel(lv, 2, 21, 12);
+  assert.ok(perto >= 6, 'perto da lanterna: ' + perto);
+  assert.ok(perto > medio && medio > longe && longe >= 0, [perto, medio, longe].join(' > '));
+});
+test('paredes barram a luz: o outro lado de um bloco opaco fica escuro', () => {
+  const d = stoneChunk(20);
+  for (let y = 21; y <= 24; y++) for (let x = 2; x <= 14; x++) { d[(y * 16 + 6) * 16 + x] = 0; d[(y * 16 + 10) * 16 + x] = 0; }   // duas salas
+  for (let y = 21; y <= 24; y++) for (let x = 2; x <= 14; x++) d[(y * 16 + 8) * 16 + x] = 3;                                       // parede entre elas
+  d[(21 * 16 + 6) * 16 + 8] = 29;                                                                                                    // lanterna na sala A
+  for (let y = 21; y <= 24; y++) for (let x = 2; x <= 14; x++) d[(y * 16 + 7) * 16 + x] = 0;                                         // sala A (z 6-7)
+  for (let y = 21; y <= 24; y++) for (let x = 2; x <= 14; x++) d[(y * 16 + 9) * 16 + x] = 0;                                         // sala B (z 9-10)
+  const lv = lightLevels(meshChunk(d, 0, 0));
+  assert.ok(nearestLevel(lv, 8, 22, 7) >= 5, 'sala da lanterna deveria estar clara');
+  assert.strictEqual(nearestLevel(lv, 8, 22, 9), 0, 'depois da parede deveria estar escuro');
+});
+test('a luz atravessa a borda entre chunks (emissor no vizinho ilumina este chunk)', () => {
+  const a = stoneChunk(20), b = stoneChunk(20);
+  for (let y = 21; y <= 26; y++) for (let z = 4; z <= 12; z++) for (let x = 8; x <= 15; x++) a[(y * 16 + z) * 16 + x] = 0;   // sala em A encostada na borda x=16
+  for (let y = 21; y <= 26; y++) for (let z = 4; z <= 12; z++) for (let x = 0; x <= 7; x++) b[(y * 16 + z) * 16 + x] = 0;    // continua em B
+  a[(21 * 16 + 8) * 16 + 14] = 29;                                                                                          // lanterna perto da borda, em A
+  const resB = meshChunk(b, 1, 0, (dx, dz) => (dx === -1 && dz === 0 ? a : undefined));
+  const lv = lightLevels(resB);
+  const naBorda = nearestLevel(lv, 1, 22, 8), distante = nearestLevel(lv, 7, 22, 8);
+  assert.ok(naBorda >= 4, 'borda do chunk B deveria receber luz do emissor em A: ' + naBorda);
+  assert.ok(naBorda > distante, 'e diminuir para dentro: ' + naBorda + ' > ' + distante);
+});
+test('sem limite de fontes: dezenas de lanternas no mesmo chunk iluminam tudo', () => {
+  const d = stoneChunk(20);
+  for (let y = 21; y <= 24; y++) for (let z = 1; z <= 14; z++) for (let x = 1; x <= 14; x++) d[(y * 16 + z) * 16 + x] = 0;
+  for (let z = 2; z <= 13; z += 3) for (let x = 2; x <= 13; x += 3) d[(21 * 16 + z) * 16 + x] = 29;   // 16 lanternas
+  const lv = lightLevels(meshChunk(d, 0, 0));
+  assert.ok(nearestLevel(lv, 5, 22, 5) >= 4 && nearestLevel(lv, 11, 22, 11) >= 4);
 });
 
 // ---------- cavernas, biomas e luz do céu ----------

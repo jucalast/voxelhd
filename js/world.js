@@ -41,10 +41,11 @@ function hasNeighbors(ch) {
   return true;
 }
 function buildPad(ch) {
-  const PW = 18, pad = new Uint8Array(PW * PW * H), src = [];
+  // janela de (16 + 2*7)² colunas: o mesher usa o miolo de 18x18 e a luz de bloco propaga ate 7 blocos para dentro dos vizinhos
+  const PW = 30, PO = 7, pad = new Uint8Array(PW * PW * H), src = [];
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) src.push(chunks.get(key(ch.cx + dx, ch.cz + dz)).data);
   for (let pz = 0; pz < PW; pz++) for (let px = 0; px < PW; px++) {
-    const wx = px - 1, wz = pz - 1;
+    const wx = px - PO, wz = pz - PO;
     const sx = wx < 0 ? 0 : wx > 15 ? 2 : 1, sz = wz < 0 ? 0 : wz > 15 ? 2 : 1;
     const d = src[sz * 3 + sx], lx = (wx + 16) & 15, lz = (wz + 16) & 15;
     for (let y = 0; y < H; y++) pad[(y * PW + pz) * PW + px] = d[(y * 16 + lz) * 16 + lx];

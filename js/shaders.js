@@ -28,12 +28,13 @@ precision highp float;
 layout(location=0) in vec4 aPos;
 layout(location=1) in vec4 aData;
 uniform mat4 uVP; uniform mat4 uLVP; uniform vec3 uOff; uniform vec3 uL; uniform vec2 uEyeXZ; uniform float uTime; uniform float uWind; uniform float uWindT; uniform vec3 uShOff;
-out vec2 vUV; flat out float vLayer; flat out int vFace; flat out float vSky; out float vAO; out vec3 vRel; out vec4 vSh;
+out vec2 vUV; flat out float vLayer; flat out int vFace; flat out float vSky; flat out float vBL; out float vAO; out vec3 vRel; out vec4 vSh;
 ${GLSL_COMMON}
 void main(){
   int fw = int(aPos.w + 0.5);
   int f = fw & 7;                 // bits 0-2: face
-  vSky = float(fw >> 3);          // bits 3-4: nivel de ceu (0 exposta ... 3 muito coberta)
+  vSky = float((fw >> 3) & 3);    // bits 3-4: nivel de ceu (0 exposta ... 3 muito coberta)
+  vBL = float(fw >> 5);           // bits 5-7: luz de bloco propagada (0..7)
   vec3 lp = aPos.xyz;
   float ao = aData.w / 255.0, lay = aData.z;
   if (f == 6) {
@@ -71,7 +72,7 @@ precision highp float; precision highp int; precision highp sampler2DArray; prec
 uniform sampler2DArray uTex, uNorm; uniform sampler2DShadow uShadow;
 uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime; uniform vec4 uPom; // uPom = passos max, passos min, distancia, passos autossombra
 uniform vec4 uLights[8]; uniform int uLightN;
-in vec2 vUV; flat in float vLayer; flat in int vFace; flat in float vSky; in float vAO; in vec3 vRel; in vec4 vSh;
+in vec2 vUV; flat in float vLayer; flat in int vFace; flat in float vSky; flat in float vBL; in float vAO; in vec3 vRel; in vec4 vSh;
 out vec4 o;
 ${GLSL_COMMON}
 ${GLSL_GRADE}
@@ -168,6 +169,8 @@ sh2 = mix(1.0, occ, clamp(amp / 0.05, 0.0, 1.0) * smoothstep(0.1, 0.4, ndg));
   vec3 amb = mix(uAmbG, uAmbS, N.y * 0.5 + 0.5) * vAO * cav;
   vec3 trans = (abs(lay - 7.0) < 0.5) ? uLCol * 0.30 * max(-ndg, 0.0) * mix(0.5, 1.0, vAO) : vec3(0.0);  // luz atravessando as folhas
   vec3 col = alb * (direct + trans + amb);
+  float bl = vBL / 7.0;                                                   // luz de bloco propagada: ilumina cavernas e interiores
+  col += alb * vec3(1.0, 0.64, 0.30) * (bl * bl) * 1.7 * (plant ? 0.6 : 1.0);
   if (abs(lay - 21.0) < 0.5) {                                                                            // fornalha: fogo em pixels
 float ember = smoothstep(0.08, 0.38, alb.r - alb.b * 1.25);
 if (ember > 0.01) {
