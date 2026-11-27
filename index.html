@@ -18,20 +18,13 @@
   <div id="toast"></div>
   <div id="hotbar"></div>
   <div id="dbg"></div>
-  <div id="touch-ui">
-    <div id="t-top">
-      <button class="tsm" id="t-inv">🎒 Inv</button>
-      <button class="tsm" id="t-fly">🕊 Voar</button>
-      <button class="tsm" id="t-mode">⚙ Modo</button>
-      <button class="tsm" id="t-wth">🌦 Clima</button>
-      <button class="tsm" id="t-menu">⏸ Menu</button>
-    </div>
-    <div id="joy"><div id="joy-knob"></div></div>
-    <div id="t-acts">
-      <button class="tbtn" id="t-brk"><span>⛏</span>Quebrar</button>
-      <button class="tbtn" id="t-plc"><span>🧱</span>Colocar</button>
-      <button class="tbtn" id="t-jump"><span>⬆</span>Pular</button>
-      <button class="tbtn" id="t-down"><span>⬇</span>Descer</button>
+  <div id="touch-help">
+    <div class="gui-panel card">
+      <div class="panel-head">Como jogar no celular</div>
+      <div class="th-row"><b>Lado esquerdo</b><span>arraste para andar (bem longe = correr) · toque = pular · toque duplo = voar</span></div>
+      <div class="th-row"><b>Lado direito</b><span>arraste para olhar · toque = colocar bloco onde está o dedo · segure = quebrar</span></div>
+      <div class="th-row"><b>Barra de itens</b><span>toque = escolher · toque de novo = inventário · segure = menu</span></div>
+      <div class="th-go">toque para começar</div>
     </div>
   </div>
   <div id="item-name"></div>
@@ -78,6 +71,7 @@
           <button class="gbtn sm" data-q="auto">Auto</button><button class="gbtn sm" data-q="low">Baixa</button><button class="gbtn sm" data-q="med">Média</button><button class="gbtn sm" data-q="high">Alta</button>
         </div>
       </div>
+      <div class="opt-row"><label>Clima</label><button class="gbtn sm" id="o-weather">Tempo bom</button><span></span></div>
       <label class="chk"><input type="checkbox" id="o-shadow"><span>Sombras</span></label>
       <label class="chk"><input type="checkbox" id="o-bob"><span>Balanço da câmera ao andar</span></label>
       <label class="chk"><input type="checkbox" id="o-fps"><span>Mostrar FPS e informações</span></label>
@@ -101,7 +95,7 @@
         <div class="k"><div><kbd>O</kbd></div><span>Trocar qualidade gráfica</span></div>
         <div class="k"><div><kbd>+</kbd><kbd>−</kbd><kbd>,</kbd><kbd>.</kbd></div><span>Distância · campo de visão</span></div>
       </div>
-      <p class="hint-touch"><b>Joystick</b> andar/correr · <b>Arraste a tela</b> olhar · <b>Toque nos blocos da barra</b> trocar item</p>
+      <p class="hint-touch"><b>Esquerda:</b> arraste = andar · toque = pular (2× = voar)<br><b>Direita:</b> arraste = olhar · toque = colocar · segure = quebrar<br><b>Barra:</b> toque = escolher · de novo = inventário · segure = menu</p>
       <button class="gbtn" data-go="main">← Voltar</button>
     </div>
   </div>
@@ -124,6 +118,7 @@
   <script src="js/player.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/input.js"></script>
+  <script src="js/touch.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/sky.js"></script>

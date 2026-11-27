@@ -11,7 +11,7 @@ const _iosLike = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.plat
 let ready = false, locked = false, touchMode = (_mm('(pointer: coarse)') && _mm('(hover: none)')) || _iosLike || !canvas.requestPointerLock;
 if (touchMode) document.body.classList.add('touch');
 const keys = {};
-let joyX = 0, joyY = 0, tJump = false, tDown = false;
+let joyX = 0, joyY = 0, tJump = false, tDown = false, tSprint = false;   // preenchidos por touch.js
 let fovBase = 72, sprintAmt = 0, stepOff = 0, bobPhase = 0, bobAmp = 0, stepDist = 0;
 
 function collides(x, y, z) {
@@ -56,7 +56,7 @@ function updatePlayer(dt) {
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
   let wx = -sy * f + cy * r, wz = -cy * f - sy * r;
   const len = Math.hypot(wx, wz) || 1; wx /= len; wz /= len;
-  const sprint = ((keys.ShiftLeft || keys.ShiftRight || keys.ControlLeft) && f > 0) || joyY < -0.78;
+  const sprint = ((keys.ShiftLeft || keys.ShiftRight || keys.ControlLeft) && f > 0) || tSprint;
   let speed = P.fly ? ((keys.ControlLeft || keys.ShiftLeft && f) ? 24 : 12) : (sprint ? 6.2 : 4.3);
   if (inWater && !P.fly) speed *= 0.6;
   const moving = Math.abs(f) > 0.08 || Math.abs(r) > 0.08;
@@ -64,7 +64,8 @@ function updatePlayer(dt) {
   P.vx += (wx * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vx) * k;
   P.vz += (wz * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vz) * k;
   if (P.fly) {
-    const t = (((keys.Space || tJump) ? 1 : 0) - (((keys.ShiftLeft || keys.ShiftRight) && !f || tDown) ? 1 : 0)) * 10;
+    // no toque, voar para frente segue a direção do olhar (olhar para cima sobe, para baixo desce)
+    const t = (((keys.Space || tJump) ? 1 : 0) - (((keys.ShiftLeft || keys.ShiftRight) && !f || tDown) ? 1 : 0)) * 10 + (touchMode ? Math.sin(P.pitch) * Math.max(0, f) * speed : 0);
     P.vy += (t - P.vy) * Math.min(1, dt * 10);
   } else if (inWater) {
     P.vy -= 6 * dt; P.vy = Math.max(P.vy, -3);

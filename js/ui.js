@@ -27,7 +27,11 @@ for (let i = 0; i < HOTBAR_SIZE; i++) {
   const c = document.createElement('canvas'); c.width = c.height = 32;
   const n = el('i', '', i + 1), cnt = el('b');
   d.append(c, n, cnt); hotbar.append(d); hslots.push({ d, c, cnt });
-  d.onclick = (e) => { e.stopPropagation(); setSel(i); };
+  d.onclick = (e) => {
+    e.stopPropagation();
+    if (touchMode && i === sel && !uiOpen && locked) { openUI(); return; }      // celular: tocar de novo no item escolhido = inventário
+    setSel(i);
+  };
 }
 function updateHotbar() {
   hslots.forEach((s, i) => {

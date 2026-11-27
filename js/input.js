@@ -7,6 +7,7 @@ function startPlay(isTouch) {
   if (isTouch || touchMode || !canvas.requestPointerLock) {
     touchMode = true; document.body.classList.add('touch', 'playing');
     locked = true; menu.style.display = 'none';
+    if (typeof showTouchHelp === 'function') showTouchHelp();      // dicas dos gestos na 1a vez
   } else {
     touchMode = false; document.body.classList.remove('touch', 'playing');
     if (canvas.requestPointerLock) {
@@ -121,73 +122,3 @@ canvas.addEventListener('mousedown', (e) => {
   else if (e.button === 1 && target) { const i = invFindHotbar(getBlock(target.x, target.y, target.z)); if (i >= 0) setSel(i); }
 });
 document.addEventListener('mouseup', () => { held = -1; brk = null; ignite = null; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a'; });
-
-// ---- controles touch para celular ----
-const joyEl = document.getElementById('joy'), joyKnob = document.getElementById('joy-knob');
-let joyId = null, lookId = null, lookLX = 0, lookLY = 0;
-joyEl.addEventListener('touchstart', (e) => {
-  e.preventDefault(); e.stopPropagation();
-  const t = e.changedTouches[0]; joyId = t.identifier;
-}, { passive: false });
-joyEl.addEventListener('touchmove', (e) => {
-  e.preventDefault(); e.stopPropagation();
-  for (const t of e.changedTouches) if (t.identifier === joyId) {
-    const r = joyEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, maxR = r.width * 0.42;
-    let dx = t.clientX - cx, dy = t.clientY - cy, d = Math.hypot(dx, dy);
-    if (d > maxR) { dx = dx / d * maxR; dy = dy / d * maxR; }
-    joyX = dx / maxR; joyY = dy / maxR;
-    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  }
-}, { passive: false });
-const resetJoy = (e) => {
-  for (const t of e.changedTouches) if (t.identifier === joyId) {
-    joyId = null; joyX = 0; joyY = 0; joyKnob.style.transform = '';
-  }
-};
-joyEl.addEventListener('touchend', resetJoy); joyEl.addEventListener('touchcancel', resetJoy);
-
-canvas.addEventListener('touchstart', (e) => {
-  if (!locked) return;
-  for (const t of e.changedTouches) if (lookId === null) { lookId = t.identifier; lookLX = t.clientX; lookLY = t.clientY; }
-}, { passive: true });
-canvas.addEventListener('touchmove', (e) => {
-  if (!locked) return;
-  e.preventDefault();
-  for (const t of e.changedTouches) if (t.identifier === lookId) {
-    const s = 0.0042 * (fovCur / 72) * OPT.sens;
-    P.yaw -= (t.clientX - lookLX) * s;
-    P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch - (t.clientY - lookLY) * s));
-    lookLX = t.clientX; lookLY = t.clientY;
-  }
-}, { passive: false });
-const resetLook = (e) => { for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null; };
-canvas.addEventListener('touchend', resetLook); canvas.addEventListener('touchcancel', resetLook);
-
-const bindHold = (id, down, up) => {
-  const el2 = document.getElementById(id);
-  el2.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); el2.classList.add('on'); down(); }, { passive: false });
-  const end = (e) => { e.preventDefault(); el2.classList.remove('on'); up(); };
-  el2.addEventListener('touchend', end, { passive: false }); el2.addEventListener('touchcancel', end, { passive: false });
-};
-bindHold('t-brk', () => {
-  held = 0;
-  if (creative && target) { mineBlock(target.x, target.y, target.z); breakCool = 0.08; }
-}, () => { held = -1; brk = null; brkEl.style.display = 'none'; });
-bindHold('t-plc', () => {
-  if (selItem() === 106) { held = 3; }
-  else { placeBlock(); held = 2; holdT = 0.28; }
-}, () => { held = -1; ignite = null; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a'; });
-bindHold('t-jump', () => { tJump = true; }, () => { tJump = false; });
-bindHold('t-down', () => { tDown = true; }, () => { tDown = false; });
-document.getElementById('t-inv').addEventListener('click', (e) => { e.stopPropagation(); openUI(); });
-document.getElementById('t-fly').addEventListener('click', (e) => {
-  e.stopPropagation(); P.fly = !P.fly; P.vy = 0;
-  document.body.classList.toggle('flying', P.fly);
-  toast(P.fly ? 'Voando' : 'Andando');
-});
-document.getElementById('t-mode').addEventListener('click', (e) => { e.stopPropagation(); creative = !creative; toast(creative ? 'Modo criativo' : 'Modo sobrevivência'); updateHotbar(); });
-document.getElementById('t-wth').addEventListener('click', (e) => { e.stopPropagation(); cycleWeather(); });
-document.getElementById('t-menu').addEventListener('click', (e) => {
-  e.stopPropagation(); locked = false; document.body.classList.remove('playing');
-  menu.style.display = 'flex'; saveCurrentWorld(false);
-});

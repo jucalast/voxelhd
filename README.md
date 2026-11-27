@@ -28,7 +28,19 @@ Requer um navegador com WebGL2 (Chrome, Edge, Firefox, Safari recentes).
 | **Qualidade** (Auto → Baixa → Média → Alta) | `O` (ou botões no menu) |
 | Distância / campo de visão | `+` `−` / `,` `.` |
 
-No celular: joystick virtual, arrastar a tela para olhar e botões de ação.
+### No celular (só a barra de itens aparece na tela)
+
+| Gesto | Ação |
+|---|---|
+| Arrastar no **lado esquerdo** | andar (joystick invisível); arrastar bem longe = correr |
+| Toque no lado esquerdo | pular · **toque duplo** = voar/pousar (voando, o corpo segue para onde você olha) |
+| Arrastar no **lado direito** | olhar em volta |
+| **Tocar** no lado direito | colocar bloco **onde está o dedo** |
+| **Segurar** o dedo sobre um bloco | quebrar (a barra de progresso aparece sobre o dedo; deslizar muda o alvo) |
+| Tocar num item da barra | escolher · **tocar de novo** no item escolhido = inventário · **segurar** = menu de pausa |
+
+A mira é o dedo, não o centro da tela. Clima e modo criativo ficam em Opções e no inventário; na primeira vez
+aparece um cartão com essas dicas.
 
 ## Mundo
 
@@ -93,7 +105,8 @@ js/
   ui.js             barra rápida, avisos e janela de inventário (arrastar e soltar, fabricação, criativo)
   player.js         física, colisão, raycast
   storage.js        menu, mundos salvos (IndexedDB), autosave
-  input.js          teclado/mouse/toque, clima, quebrar e colocar
+  input.js          teclado/mouse, clima, quebrar e colocar
+  touch.js          gestos de toque (joystick invisível, tocar/segurar com mira no dedo)
   settings.js       presets de qualidade, resolução dinâmica e opções do jogador
   menu.js           telas do menu (principal, mundos, opções, controles)
   sky.js            céu e iluminação

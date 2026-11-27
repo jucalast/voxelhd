@@ -76,6 +76,8 @@ function frame(now) {
   _V[0] = sx; _V[1] = ux; _V[2] = -fx; _V[3] = 0; _V[4] = 0; _V[5] = uy; _V[6] = -fy; _V[7] = 0;
   _V[8] = sz; _V[9] = uz; _V[10] = -fz; _V[11] = 0; _V[12] = 0; _V[13] = 0; _V[14] = 0; _V[15] = 1;
   const aspect = canvas.width / canvas.height, fovR = fovCur * Math.PI / 180;
+  cam.f[0] = fx; cam.f[1] = fy; cam.f[2] = fz; cam.r[0] = sx; cam.r[1] = 0; cam.r[2] = sz; cam.u[0] = ux; cam.u[1] = uy; cam.u[2] = uz;
+  cam.tan = Math.tan(fovR / 2); cam.asp = aspect;                  // usado por touch.js para mirar com o dedo
   const VP = mul(perspective(fovR, aspect, 0.1, 700, _Pm), _V, _VP);
   extractPlanes(VP);
   const bob = Math.sin(bobPhase * 2) * 0.028 * bobAmp * (OPT.bob ? 1 : 0);
@@ -314,7 +316,8 @@ function frame(now) {
 
   // alvo, quebra, colocação e acendimento manual de fogo
   if (ready && locked) {
-    target = raycast(P.x, P.y + EYE, P.z, fx, fy, fz, 6);
+    if (touchMode) target = touchAim.active ? aimAt(touchAim.x, touchAim.y) : null;   // no celular a mira é o dedo
+    else target = raycast(P.x, P.y + EYE, P.z, fx, fy, fz, 6);
     breakCool -= dt;
     if (held === 0 && target) {
       const tb = getBlock(target.x, target.y, target.z);

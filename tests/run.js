@@ -39,10 +39,11 @@ test('ordem das novas dependências: textures < theme; items < inventory < ui; i
   assert.ok(at('items.js') < at('inventory.js') && at('inventory.js') < at('ui.js'));
   assert.ok(at('input.js') < at('settings.js') && at('settings.js') < at('menu.js'));
   assert.ok(at('camera.js') < at('drops.js') && at('drops.js') < at('main.js'));
+  assert.ok(at('input.js') < at('touch.js') && at('touch.js') < at('settings.js'));
 });
 test('index.html tem os elementos que os módulos de interface procuram', () => {
   for (const id of ['hotbar', 'inv', 'cursor-item', 'tip', 'item-name', 'menu', 'btn-play', 'status', 'w-list', 'w-name', 'w-seed', 'w-create', 'w-save',
-    'scr-main', 'scr-worlds', 'scr-options', 'scr-controls', 'quality-box', 'o-sens', 'o-fov', 'o-vol', 'o-dist', 'o-bob', 'o-fps', 'o-shadow'])
+    'touch-help', 'o-weather', 'scr-main', 'scr-worlds', 'scr-options', 'scr-controls', 'quality-box', 'o-sens', 'o-fov', 'o-vol', 'o-dist', 'o-bob', 'o-fps', 'o-shadow'])
     assert.ok(html.includes('id="' + id + '"'), 'falta #' + id);
 });
 test('todos os módulos têm sintaxe válida', () => {
@@ -227,6 +228,112 @@ test('itens esquecidos somem depois de 5 minutos', () => {
   D.spawnDrop(1, 1, 0.5, 12, 0.5);
   D.drops[0].age = D.DROP_LIFE - 0.01; step(D, 0.1);
   assert.strictEqual(D.drops.length, 0);
+});
+
+// ---------- gestos de toque (touch.js com relógio simulado) ----------
+console.log('Toque (touch.js)');
+function loadTouch(opts = {}) {
+  const code = fs.readFileSync(path.join(root, 'js', 'touch.js'), 'utf8');
+  const env = { t: 0, tid: 0, timers: [], hit: opts.hit !== false, width: 800, height: 400 };
+  const api = new Function('env', `
+    const window = { innerWidth: env.width, innerHeight: env.height };
+    const performance = { now: () => env.t };
+    const setTimeout = (fn, ms) => { const id = ++env.tid; env.timers.push({ id, at: env.t + ms, fn }); return id; };
+    const clearTimeout = (id) => { const i = env.timers.findIndex((x) => x.id === id); if (i >= 0) env.timers.splice(i, 1); };
+    const navigator = {};
+    const document = { documentElement: { style: { setProperty() {} } }, body: { classList: { remove() {}, add() {} } }, getElementById: () => null };
+    let held = -1, target = null, breakCool = 0, brk = null, ignite = null, creative = false, locked = true, touchMode = true;
+    let joyX = 0, joyY = 0, tJump = false, tSprint = false, fovCur = 72;
+    const P = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fly: false, vy: 0 }, EYE = 1.62, OPT = { sens: 1 };
+    const brkEl = { style: {} }, brkBar = { style: {} }, menu = { style: {} };
+    const toast = () => {}, saveCurrentWorld = () => {}, showScreen = () => {};
+    let selected = 1; const selItem = () => selected;
+    const calls = { placed: 0, mined: [], rays: [] };
+    const raycast = (ox, oy, oz, dx, dy, dz) => { calls.rays.push([dx, dy, dz]); return env.hit ? { x: 1, y: 2, z: 3, px: 1, py: 3, pz: 3 } : null; };
+    const placeBlock = () => { calls.placed++; };
+    const mineBlock = (x, y, z) => calls.mined.push([x, y, z]);
+    ${code}
+    return { cam, touchAim, touchStart, touchMove, touchEnd, aimRay, calls, P,
+      state: () => ({ held, target, joyX, joyY, tJump, tSprint, joyTouch }),
+      setCreative: (v) => { creative = v; }, setSel: (v) => { selected = v; } };
+  `)(env);
+  api.env = env;
+  api.advance = (ms) => { env.t += ms; env.timers.filter((x) => x.at <= env.t).sort((a, b) => a.at - b.at).forEach((x) => { env.timers.splice(env.timers.indexOf(x), 1); x.fn(); }); };
+  return api;
+}
+test('mira: o centro da tela aponta para a frente e a borda direita gira para a direita', () => {
+  const T = loadTouch(); T.cam.tan = 1; T.cam.asp = 1;
+  const c = T.aimRay(400, 200), r = T.aimRay(800, 200), top = T.aimRay(400, 0);
+  assert.ok(Math.abs(c[0]) < 1e-9 && Math.abs(c[1]) < 1e-9 && Math.abs(c[2] + 1) < 1e-9);
+  assert.ok(r[0] > 0.6 && r[2] < 0 && Math.abs(Math.hypot(...r) - 1) < 1e-9);
+  assert.ok(top[1] > 0.6);                                   // topo da tela olha para cima
+});
+test('esquerda: arrastar anda (joystick invisível); soltar zera; arrastar bem longe corre', () => {
+  const T = loadTouch();
+  T.touchStart(1, 100, 300, 0);
+  T.touchMove(1, 100, 270);                                  // 30 px para cima = andar para frente
+  assert.ok(T.state().joyY < -0.3 && T.state().joyY > -1 && !T.state().tSprint);
+  T.touchMove(1, 130, 300 - 140);                            // bem longe = correr
+  assert.ok(T.state().joyY < -0.9 && T.state().tSprint);
+  T.touchEnd(1, 900, false);
+  assert.deepStrictEqual([T.state().joyX, T.state().joyY, T.state().tSprint], [0, 0, false]);
+});
+test('esquerda: toque rápido pula; duplo toque liga o voo', () => {
+  const T = loadTouch();
+  T.env.t = 1000; T.touchStart(1, 100, 300, T.env.t); T.env.t += 80; T.touchEnd(1, T.env.t, false);
+  assert.strictEqual(T.state().tJump, true);
+  T.advance(150); assert.strictEqual(T.state().tJump, false);
+  T.env.t += 20; T.touchStart(2, 100, 300, T.env.t);
+  T.env.t += 80; T.touchEnd(2, T.env.t, false);          // ~250 ms depois do primeiro toque
+  assert.strictEqual(T.P.fly, true, 'segundo toque rápido deveria ligar o voo');
+});
+test('direita: toque curto coloca o bloco onde está o dedo (uma vez, sem quebrar)', () => {
+  const T = loadTouch();
+  T.touchStart(5, 600, 150, 0); T.advance(120); T.touchEnd(5, T.env.t, false);
+  assert.strictEqual(T.calls.placed, 1);
+  assert.deepStrictEqual(T.calls.mined, []);
+  assert.notStrictEqual(T.state().held, 0);
+  const d = T.calls.rays[0]; assert.ok(d[0] > 0, 'o raio deveria apontar para a direita do centro');
+});
+test('direita: segurar quebra (held=0, mira acompanha o dedo); soltar para tudo', () => {
+  const T = loadTouch();
+  T.touchStart(5, 600, 150, 0);
+  T.advance(299); assert.strictEqual(T.state().held, -1, 'ainda não deveria ter começado');
+  T.advance(5);   assert.strictEqual(T.state().held, 0);
+  assert.strictEqual(T.touchAim.active, true);
+  T.touchMove(5, 640, 170);                                  // deslizar um pouco com o dedo: continua quebrando e mira acompanha
+  assert.deepStrictEqual([T.touchAim.x, T.touchAim.y, T.state().held], [640, 170, 0]);
+  T.touchEnd(5, T.env.t + 50, false);
+  assert.strictEqual(T.state().held, -1); assert.strictEqual(T.touchAim.active, false);
+  assert.strictEqual(T.calls.placed, 0, 'segurar não pode colocar bloco ao soltar');
+});
+test('direita: arrastar vira "olhar" (gira a câmera) e não coloca nem quebra', () => {
+  const T = loadTouch();
+  T.touchStart(5, 600, 150, 0);
+  T.touchMove(5, 660, 150); T.touchMove(5, 700, 120);
+  assert.ok(T.P.yaw < 0 && T.P.pitch > 0, 'yaw ' + T.P.yaw + ' pitch ' + T.P.pitch);
+  T.advance(1000); assert.strictEqual(T.state().held, -1, 'arrastar cancela o "segurar"');
+  T.touchEnd(5, T.env.t, false); assert.strictEqual(T.calls.placed, 0);
+});
+test('criativo: segurar quebra o bloco na hora; acendedor (item 106) vira "acender" em vez de quebrar', () => {
+  const T = loadTouch(); T.setCreative(true);
+  T.touchStart(5, 600, 150, 0); T.advance(310);
+  assert.strictEqual(T.calls.mined.length, 1);
+  const U = loadTouch(); U.setSel(106);
+  U.touchStart(5, 600, 150, 0); U.advance(310);
+  assert.strictEqual(U.state().held, 3);
+});
+test('sem bloco sob o dedo: tocar não coloca nada', () => {
+  const T = loadTouch({ hit: false });
+  T.touchStart(5, 600, 150, 0); T.touchEnd(5, 100, false);
+  assert.strictEqual(T.calls.placed, 0);
+});
+test('walk + place ao mesmo tempo: o dedo esquerdo anda enquanto o direito coloca', () => {
+  const T = loadTouch();
+  T.touchStart(1, 100, 300, 0); T.touchMove(1, 100, 260);
+  T.touchStart(2, 650, 150, 10); T.advance(50); T.touchEnd(2, T.env.t, false);
+  assert.strictEqual(T.calls.placed, 1);
+  assert.ok(T.state().joyY < 0, 'o joystick deveria continuar ativo');
 });
 
 // ---------- cavernas, biomas e luz do céu ----------

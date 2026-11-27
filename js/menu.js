@@ -48,6 +48,7 @@ const OPT_RANGES = [
 ];
 const OPT_TOGGLES = [{ id: 'o-bob', key: 'bob' }, { id: 'o-fps', key: 'fps' }, { id: 'o-shadow', key: 'shadows' }];
 
+const wBtn = document.getElementById('o-weather');
 function optValue(key) { return key === 'dist' ? R : key === 'shadows' ? shadowsOn : OPT[key]; }
 function syncOptionsUI() {
   for (const r of OPT_RANGES) {
@@ -56,6 +57,7 @@ function syncOptionsUI() {
   }
   for (const t of OPT_TOGGLES) { const c = document.getElementById(t.id); if (c) c.checked = !!optValue(t.key); }
   document.querySelectorAll('#quality-box button').forEach((b) => b.classList.toggle('on', b.dataset.q === Q.mode));
+  if (wBtn) wBtn.textContent = WEATHER_NAMES[weatherMode];
 }
 for (const r of OPT_RANGES) {
   const inp = document.getElementById(r.id); if (!inp) continue;
@@ -73,5 +75,7 @@ for (const t of OPT_TOGGLES) {
     applyOptions(); saveOptions();
   });
 }
+
+if (wBtn) wBtn.addEventListener('click', () => { cycleWeather(); wBtn.textContent = WEATHER_NAMES[weatherMode]; });
 
 showScreen('main');
