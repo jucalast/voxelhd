@@ -27,7 +27,7 @@ function setQuality(mode, silent) {
   Object.assign(Q, p);
   Q.mode = mode; Q.name = name; Q.auto = mode === 'auto';
   Q.tag = mode === 'auto' ? 'Auto (' + p.label + ')' : p.label;
-  R = p.R;
+  R = p.R; OPT.dist = null;           // distância volta a ser definida pelo preset
   shadowsOn = p.shadows;
   if (sizeChanged) allocShadow(p.shadowSize);
   try { localStorage.setItem('voxelhd.quality', mode); } catch (e) { /* armazenamento indisponível */ }
@@ -62,6 +62,21 @@ function adaptQuality(f) {
   }
 }
 
+// Opções do jogador (menu Opções): sensibilidade, FOV, volume, distância, balanço da câmera, FPS na tela
+const OPT = { sens: 1, fov: 72, volume: 0.55, dist: null, bob: true, fps: true };
+function loadOptions() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('voxelhd.options') || '{}') || {}; } catch (e) { saved = {}; }
+  for (const k of ['sens', 'fov', 'volume', 'bob', 'fps']) if (saved[k] !== undefined) OPT[k] = saved[k];
+  return saved;
+}
+function saveOptions() { try { localStorage.setItem('voxelhd.options', JSON.stringify(OPT)); } catch (e) { /* ignora */ } }
+function applyOptions() {
+  fovBase = OPT.fov;
+  if (master) master.gain.value = muted ? 0 : OPT.volume;
+  const d = document.getElementById('dbg'); if (d) d.style.display = OPT.fps ? '' : 'none';
+}
+
 // UI do menu + restauração da escolha salva
 (function () {
   const box = document.getElementById('quality-box');
@@ -69,7 +84,10 @@ function adaptQuality(f) {
     box.addEventListener('click', (e) => e.stopPropagation());
     box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setQuality(b.dataset.q)));
   }
+  const savedOpt = loadOptions();
   let saved = 'auto';
   try { saved = localStorage.getItem('voxelhd.quality') || 'auto'; } catch (e) { /* ignora */ }
   setQuality(saved, true);
+  if (typeof savedOpt.dist === 'number') { OPT.dist = savedOpt.dist; R = savedOpt.dist; }
+  applyOptions();
 })();

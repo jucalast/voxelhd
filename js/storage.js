@@ -53,7 +53,7 @@ function snapshotWorld() {
   currentWorld.updatedAt = Date.now();
   currentWorld.v = 2;   // versao do formato de save
   currentWorld.player = ready ? { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, fly: P.fly } : currentWorld.player;
-  currentWorld.inv = { order: [...inv.order], n: { ...inv.n } };
+  currentWorld.inv = invSerialize();
   currentWorld.sel = sel;
   currentWorld.creative = creative;
   currentWorld.timeA = timeA;
@@ -83,8 +83,7 @@ function loadWorld(w) {
   currentWorld = w;
   worldSeed = (w.seed | 0);
   if (w.edits) for (const [k, pairs] of w.edits) edits.set(k, new Map(pairs));
-  inv.order = w.inv && w.inv.order ? [...w.inv.order] : [];
-  inv.n = w.inv && w.inv.n ? { ...w.inv.n } : {};
+  invLoad(w.inv);
   sel = w.sel || 0;
   creative = !!w.creative;
   timeA = w.timeA !== undefined ? w.timeA : 1.15;
@@ -115,13 +114,13 @@ async function renderWorlds() {
     const dtStr = new Date(w.updatedAt || w.createdAt || Date.now()).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const info = document.createElement('div'); info.className = 'wi';
     info.innerHTML = `<b>${w.name.replace(/[<>&]/g, '')}</b><small>Seed ${w.seed} · ${edCount} blocos alterados · ${dtStr}</small>`;
-    const bPlay = document.createElement('button');
+    const bPlay = document.createElement('button'); bPlay.className = 'gbtn sm';
     bPlay.textContent = currentWorld && currentWorld.id === w.id ? 'Atual' : 'Carregar';
     bPlay.onclick = async (e) => {
       e.stopPropagation();
       if (currentWorld && currentWorld.id !== w.id) { await saveCurrentWorld(false); loadWorld(w); toast('Carregando ' + w.name); }
     };
-    const bDel = document.createElement('button'); bDel.textContent = '✕'; bDel.title = 'Excluir mundo';
+    const bDel = document.createElement('button'); bDel.className = 'gbtn sm'; bDel.textContent = '✕'; bDel.title = 'Excluir mundo';
     bDel.onclick = async (e) => {
       e.stopPropagation();
       if (list.length <= 1) { toast('Crie outro mundo antes de excluir o último.'); return; }

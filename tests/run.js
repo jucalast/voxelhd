@@ -28,6 +28,17 @@ test('ordem de dependências: config < worker < textures < gl < shaders < world 
   assert.ok(idx.every((i) => i >= 0), 'arquivo ausente');
   assert.deepStrictEqual([...idx].sort((a, b) => a - b), idx);
 });
+test('ordem das novas dependências: textures < theme; items < inventory < ui; input < settings < menu', () => {
+  const at = (f) => tags.indexOf(f);
+  assert.ok(at('textures.js') < at('theme.js'));
+  assert.ok(at('items.js') < at('inventory.js') && at('inventory.js') < at('ui.js'));
+  assert.ok(at('input.js') < at('settings.js') && at('settings.js') < at('menu.js'));
+});
+test('index.html tem os elementos que os módulos de interface procuram', () => {
+  for (const id of ['hotbar', 'inv', 'cursor-item', 'tip', 'item-name', 'menu', 'btn-play', 'status', 'w-list', 'w-name', 'w-seed', 'w-create', 'w-save',
+    'scr-main', 'scr-worlds', 'scr-options', 'scr-controls', 'quality-box', 'o-sens', 'o-fov', 'o-vol', 'o-dist', 'o-bob', 'o-fps', 'o-shadow'])
+    assert.ok(html.includes('id="' + id + '"'), 'falta #' + id);
+});
 test('todos os módulos têm sintaxe válida', () => {
   for (const f of jsFiles) new Function(fs.readFileSync(path.join(root, 'js', f), 'utf8'));
 });
@@ -108,7 +119,7 @@ function loadSettings(env) {
   const code = fs.readFileSync(path.join(root, 'js', 'settings.js'), 'utf8');
   const fn = new Function('env', `
     const { toast, document, navigator, localStorage } = env;
-    let SM = env.SM, R = 8, shadowsOn = true, touchMode = env.touch, ready = true, locked = true;
+    let SM = env.SM, R = 8, shadowsOn = true, touchMode = env.touch, ready = true, locked = true, fovBase = 72, master = null, muted = false;
     function allocShadow(n) { SM = n; env.allocs.push(n); }   // como o real: atualiza SM
     ${code}
     return { Q, setQuality, adaptQuality, cycleQuality, state: () => ({ R, shadowsOn, SM }) };
@@ -150,6 +161,78 @@ test('trocar de preset realoca o mapa de sombras só quando o tamanho muda', () 
   const s = loadSettings({ cores: 8 }); s.allocs.length = 0;
   s.setQuality('med', true); s.setQuality('low', true); s.setQuality('high', true);
   assert.deepStrictEqual(s.allocs, [1024, 2048]);   // alta→média realoca, média→baixa não, baixa→alta realoca
+});
+
+
+// ---------- inventário (inventory.js com ambiente simulado) ----------
+console.log('Inventário (inventory.js)');
+function loadInventory() {
+  const code = fs.readFileSync(path.join(root, 'js', 'inventory.js'), 'utf8');
+  return new Function(`
+    const TOOL = { 110: { k: 'pick', t: 1 }, 119: { k: 'pick', t: 4 } };
+    const NAMES = { 1: 'a', 2: 'b', 3: 'c', 100: 'graveto', 106: 'acendedor', 110: 'picareta', 119: 'picareta2' };
+    let uiOpen = false; const updateHotbar = () => {}; const renderUI = () => {};
+    ${code}
+    return { inv, invAdd, invTake, invTakeSlot, invHas, invRoomFor, invSerialize, invLoad, invFindHotbar, maxStack, INV_SIZE };
+  `)();
+}
+test('pilhas até 64: soma, transborda para o próximo slot e preenche a barra primeiro', () => {
+  const I = loadInventory();
+  assert.strictEqual(I.invAdd(1, 100), 0);
+  assert.deepStrictEqual(I.inv.slots[0], { id: 1, count: 64 });
+  assert.deepStrictEqual(I.inv.slots[1], { id: 1, count: 36 });
+  assert.strictEqual(I.inv.n[1], 100);
+});
+test('ferramentas não empilham (cada uma ocupa um slot)', () => {
+  const I = loadInventory();
+  I.invAdd(110, 3);
+  assert.strictEqual(I.inv.slots.filter((x) => x && x.id === 110).length, 3);
+  assert.ok(I.inv.slots.filter(Boolean).every((x) => x.count === 1));
+});
+test('inventário cheio devolve a sobra em vez de perder itens em silêncio', () => {
+  const I = loadInventory();
+  assert.strictEqual(I.invRoomFor(1), 36 * 64);
+  assert.strictEqual(I.invAdd(1, 36 * 64 + 10), 10);
+  assert.strictEqual(I.invRoomFor(1), 0);
+  assert.strictEqual(I.invRoomFor(2), 0);
+});
+test('invTake tira da mochila antes da barra rápida e libera slots vazios', () => {
+  const I = loadInventory();
+  I.invAdd(2, 70);                                   // 64 na barra + 6 no slot seguinte
+  assert.strictEqual(I.invTake(2, 6), 6);
+  assert.deepStrictEqual(I.inv.slots[0], { id: 2, count: 64 });
+  assert.strictEqual(I.inv.slots[1], null);
+  assert.strictEqual(I.invTake(2, 999), 64);          // só remove o que existe
+  assert.ok(!I.invHas(2, 1));
+});
+test('invTakeSlot consome do slot escolhido (pilha na mão)', () => {
+  const I = loadInventory();
+  I.invAdd(3, 5); I.invAdd(1, 5);
+  assert.strictEqual(I.invTakeSlot(1, 2), 2);
+  assert.strictEqual(I.inv.slots[1].count, 3);
+  assert.strictEqual(I.invTakeSlot(5, 1), 0);        // slot vazio
+});
+test('save: ida e volta preserva slots e limita pilhas acima de 64', () => {
+  const I = loadInventory();
+  I.invAdd(1, 80); I.invAdd(106, 1);
+  const saved = JSON.parse(JSON.stringify(I.invSerialize()));
+  const J = loadInventory(); J.invLoad(saved);
+  assert.deepStrictEqual(J.inv.slots, I.inv.slots);
+  const K = loadInventory(); K.invLoad({ slots: [[1, 500]] });
+  assert.strictEqual(K.inv.slots[0].count, 64);
+});
+test('save antigo ({order, n}) é migrado e itens desconhecidos são ignorados', () => {
+  const I = loadInventory();
+  I.invLoad({ order: [1, 100, 9999], n: { 1: 70, 100: 3, 9999: 5 } });
+  assert.strictEqual(I.inv.n[1], 70);
+  assert.strictEqual(I.inv.n[100], 3);
+  assert.ok(!(9999 in I.inv.n));
+});
+test('invFindHotbar só procura nos 9 primeiros slots', () => {
+  const I = loadInventory();
+  I.invLoad({ slots: [null, [1, 2], ...new Array(30).fill(null), [3, 1]] });
+  assert.strictEqual(I.invFindHotbar(1), 1);
+  assert.strictEqual(I.invFindHotbar(3), -1);        // está no slot 33 (mochila)
 });
 
 console.log('\n' + passed + ' testes passaram' + (process.exitCode ? ' (com falhas)' : ''));

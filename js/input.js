@@ -2,6 +2,7 @@
 /* input.js — Entrada, clima, quebrar/colocar e controles touch */
 function startPlay(isTouch) {
   if (!ready) return;
+  everPlayed = true;
   audioInit(); if (AC && AC.state === 'suspended') AC.resume();
   if (isTouch) {
     touchMode = true; document.body.classList.add('touch', 'playing');
@@ -31,7 +32,7 @@ document.addEventListener('pointerlockchange', () => {
 let fovCur = 72;
 document.addEventListener('mousemove', (e) => {
   if (!locked) return;
-  const s = 0.0021 * (fovCur / 72);
+  const s = 0.0021 * (fovCur / 72) * OPT.sens;
   P.yaw -= e.movementX * s;
   P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch - e.movementY * s));
 });
@@ -44,9 +45,14 @@ function cycleWeather() {
   toast('Clima: ' + WEATHER_NAMES[weatherMode]);
 }
 document.addEventListener('keydown', (e) => {
+  // digitando num campo de texto (busca, nome do mundo): os atalhos do jogo não devem disparar
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') {
+    if (e.code === 'Escape') e.target.blur();
+    return;
+  }
   if (e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
-  if (uiOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeUI(); return; }
+  if (uiOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeUI(); else uiKey(e); return; }
   keys[e.code] = true;
   if (!locked) return;
   if (e.code === 'KeyE') openUI();
@@ -55,15 +61,15 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyO') cycleQuality();
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) setSel(n - 1); }
-  if (e.code === 'Equal' || e.code === 'NumpadAdd') R = Math.min(20, R + 1);
-  if (e.code === 'Minus' || e.code === 'NumpadSubtract') R = Math.max(3, R - 1);
+  if (e.code === 'Equal' || e.code === 'NumpadAdd') { R = Math.min(20, R + 1); OPT.dist = R; saveOptions(); }
+  if (e.code === 'Minus' || e.code === 'NumpadSubtract') { R = Math.max(3, R - 1); OPT.dist = R; saveOptions(); }
   if (e.code === 'KeyT') dayPaused = !dayPaused;
   if (e.code === 'KeyY') timeA += Math.PI * 2 / 24;
   if (e.code === 'KeyB') shadowsOn = !shadowsOn;
   if (e.code === 'KeyH') document.body.classList.toggle('nohud');
-  if (e.code === 'KeyM') { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.55; }
-  if (e.code === 'Comma') fovBase = Math.max(50, fovBase - 4);
-  if (e.code === 'Period') fovBase = Math.min(110, fovBase + 4);
+  if (e.code === 'KeyM') { muted = !muted; if (master) master.gain.value = muted ? 0 : OPT.volume; }
+  if (e.code === 'Comma') { fovBase = Math.max(50, fovBase - 4); OPT.fov = fovBase; saveOptions(); }
+  if (e.code === 'Period') { fovBase = Math.min(110, fovBase + 4); OPT.fov = fovBase; saveOptions(); }
 });
 document.addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('wheel', (e) => { if (locked) setSel(sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
@@ -99,7 +105,7 @@ function placeBlock() {
   if (b !== 0 && b !== 10 && !isPlant(b)) return;
   if (!isPlant(id) && x + 1 > P.x - HALF && x < P.x + HALF && z + 1 > P.z - HALF && z < P.z + HALF && y + 1 > P.y && y < P.y + HGT) return;
   setBlock(x, y, z, id); sndPlace(id);
-  if (!creative) invTake(id, 1);
+  if (!creative) invTakeSlot(sel, 1);   // consome da pilha que está na mão
 }
 canvas.addEventListener('mousedown', (e) => {
   if (!locked || touchMode) return;
@@ -110,7 +116,7 @@ canvas.addEventListener('mousedown', (e) => {
     held = 0;
     if (creative && target) { mineBlock(target.x, target.y, target.z); breakCool = 0.08; }
   }
-  else if (e.button === 1 && target) { const i = inv.order.indexOf(getBlock(target.x, target.y, target.z)); if (i >= 0 && i < 9) setSel(i); }
+  else if (e.button === 1 && target) { const i = invFindHotbar(getBlock(target.x, target.y, target.z)); if (i >= 0) setSel(i); }
 });
 document.addEventListener('mouseup', () => { held = -1; brk = null; ignite = null; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a'; });
 
@@ -146,7 +152,7 @@ canvas.addEventListener('touchmove', (e) => {
   if (!locked) return;
   e.preventDefault();
   for (const t of e.changedTouches) if (t.identifier === lookId) {
-    const s = 0.0042 * (fovCur / 72);
+    const s = 0.0042 * (fovCur / 72) * OPT.sens;
     P.yaw -= (t.clientX - lookLX) * s;
     P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch - (t.clientY - lookLY) * s));
     lookLX = t.clientX; lookLY = t.clientY;

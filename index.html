@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>VoxelHD</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/gui.css">
 </head>
 
 <body>
@@ -33,36 +34,83 @@
       <button class="tbtn" id="t-down"><span>⬇</span>Descer</button>
     </div>
   </div>
+  <div id="item-name"></div>
   <div id="inv"></div>
+  <div id="cursor-item"></div>
+  <div id="tip"></div>
   <div id="menu">
-    <h1>VoxelHD</h1>
+    <div class="logo">
+      <h1>VOXEL<span>HD</span></h1>
+      <div class="logo-blocks"></div>
+      <div class="tagline">construa · minere · fabrique</div>
+    </div>
     <p id="status">Carregando mundos…</p>
-    <button id="btn-play" disabled>▶ Jogar</button>
-    <div id="quality-box"><span>Qualidade</span>
-      <button data-q="auto">Auto</button><button data-q="low">Baixa</button><button data-q="med">Média</button><button data-q="high">Alta</button>
+
+    <div class="screen" id="scr-main">
+      <button id="btn-play" class="gbtn pri" disabled>▶ Jogar</button>
+      <button class="gbtn" data-go="worlds">Mundos</button>
+      <button class="gbtn" data-go="options">Opções</button>
+      <button class="gbtn" data-go="controls">Controles</button>
     </div>
-    <div id="worlds-box">
-      <div class="w-new">
-        <input class="wn" id="w-name" placeholder="Nome do novo mundo" maxlength="28">
-        <input class="ws" id="w-seed" placeholder="Seed (opc.)" maxlength="12">
-        <button class="pri" id="w-create">+ Novo Mundo</button>
-        <button id="w-save" title="Salvar progresso atual">Salvar</button>
+
+    <div class="screen gui-panel" id="scr-worlds" hidden>
+      <div class="panel-head">Mundos</div>
+      <div id="worlds-box">
+        <div class="w-new">
+          <input class="wn" id="w-name" placeholder="Nome do novo mundo" maxlength="28">
+          <input class="ws" id="w-seed" placeholder="Seed (opc.)" maxlength="12">
+          <button class="gbtn sm pri" id="w-create">+ Novo mundo</button>
+          <button class="gbtn sm" id="w-save" title="Salvar progresso atual">Salvar</button>
+        </div>
+        <div id="w-list"></div>
       </div>
-      <div id="w-list"></div>
+      <button class="gbtn" data-go="main">← Voltar</button>
     </div>
-    <p class="hint-pc"><b>WASD</b> mover · <b>Espaço</b> pular · <b>Shift</b> correr · <b>F</b> voar<br>
-      <b>Segurar clique esq.</b> quebrar · <b>Clique dir.</b> colocar · <b>1-9 / roda</b> escolher item<br>
-      <b>E</b> inventário e fabricação · <b>G</b> modo criativo/sobrevivência · <b>C</b> clima · <b>O</b> qualidade<br>
-      <b>T</b> pausa o tempo · <b>Y</b> +1h · <b>B</b> sombras · <b>H</b> esconde HUD · <b>M</b> som · <b>+ / −</b>
-      distância · <b>, / .</b> FOV
-    </p>
-    <p class="hint-touch"><b>Joystick</b> andar/correr · <b>Arraste a tela</b> olhar · <b>Toque nos blocos da barra</b> trocar item</p>
+
+    <div class="screen gui-panel" id="scr-options" hidden>
+      <div class="panel-head">Opções</div>
+      <div class="opt-row"><label for="o-sens">Sensibilidade do mouse</label><input type="range" id="o-sens" min="0.3" max="2.5" step="0.05"><output id="o-sens-v"></output></div>
+      <div class="opt-row"><label for="o-fov">Campo de visão</label><input type="range" id="o-fov" min="50" max="110" step="1"><output id="o-fov-v"></output></div>
+      <div class="opt-row"><label for="o-vol">Volume</label><input type="range" id="o-vol" min="0" max="1" step="0.05"><output id="o-vol-v"></output></div>
+      <div class="opt-row"><label for="o-dist">Distância de renderização</label><input type="range" id="o-dist" min="3" max="16" step="1"><output id="o-dist-v"></output></div>
+      <div class="opt-row"><label>Qualidade gráfica</label>
+        <div id="quality-box">
+          <button class="gbtn sm" data-q="auto">Auto</button><button class="gbtn sm" data-q="low">Baixa</button><button class="gbtn sm" data-q="med">Média</button><button class="gbtn sm" data-q="high">Alta</button>
+        </div>
+      </div>
+      <label class="chk"><input type="checkbox" id="o-shadow"><span>Sombras</span></label>
+      <label class="chk"><input type="checkbox" id="o-bob"><span>Balanço da câmera ao andar</span></label>
+      <label class="chk"><input type="checkbox" id="o-fps"><span>Mostrar FPS e informações</span></label>
+      <button class="gbtn" data-go="main">← Voltar</button>
+    </div>
+
+    <div class="screen gui-panel" id="scr-controls" hidden>
+      <div class="panel-head">Controles</div>
+      <div class="hint-pc keys">
+        <div class="k"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>Mover</span></div>
+        <div class="k"><div><kbd>Espaço</kbd><kbd>Shift</kbd></div><span>Pular · correr</span></div>
+        <div class="k"><div><kbd>F</kbd></div><span>Voar (Espaço sobe, Shift desce)</span></div>
+        <div class="k"><div><kbd>Clique esq.</kbd></div><span>Segurar para quebrar</span></div>
+        <div class="k"><div><kbd>Clique dir.</kbd></div><span>Colocar bloco</span></div>
+        <div class="k"><div><kbd>1</kbd>–<kbd>9</kbd></div><span>Escolher item (ou roda do mouse)</span></div>
+        <div class="k"><div><kbd>E</kbd></div><span>Inventário e fabricação</span></div>
+        <div class="k"><div><kbd>G</kbd></div><span>Criativo / sobrevivência</span></div>
+        <div class="k"><div><kbd>C</kbd></div><span>Clima</span></div>
+        <div class="k"><div><kbd>T</kbd><kbd>Y</kbd></div><span>Pausar tempo · avançar 1 h</span></div>
+        <div class="k"><div><kbd>B</kbd><kbd>H</kbd><kbd>M</kbd></div><span>Sombras · esconder HUD · som</span></div>
+        <div class="k"><div><kbd>O</kbd></div><span>Trocar qualidade gráfica</span></div>
+        <div class="k"><div><kbd>+</kbd><kbd>−</kbd><kbd>,</kbd><kbd>.</kbd></div><span>Distância · campo de visão</span></div>
+      </div>
+      <p class="hint-touch"><b>Joystick</b> andar/correr · <b>Arraste a tela</b> olhar · <b>Toque nos blocos da barra</b> trocar item</p>
+      <button class="gbtn" data-go="main">← Voltar</button>
+    </div>
   </div>
 
   <script src="js/errors.js"></script>
   <script src="js/config.js"></script>
   <script src="js/worker.js"></script>
   <script src="js/textures.js"></script>
+  <script src="js/theme.js"></script>
   <script src="js/mathutil.js"></script>
   <script src="js/gl.js"></script>
   <script src="js/shaders.js"></script>
@@ -71,11 +119,13 @@
   <script src="js/world.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/items.js"></script>
+  <script src="js/inventory.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/player.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/input.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/menu.js"></script>
   <script src="js/sky.js"></script>
   <script src="js/camera.js"></script>
   <script src="js/main.js"></script>

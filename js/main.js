@@ -75,7 +75,7 @@ function frame(now) {
   const aspect = canvas.width / canvas.height, fovR = fovCur * Math.PI / 180;
   const VP = mul(perspective(fovR, aspect, 0.1, 700, _Pm), _V, _VP);
   extractPlanes(VP);
-  const bob = Math.sin(bobPhase * 2) * 0.028 * bobAmp;
+  const bob = Math.sin(bobPhase * 2) * 0.028 * bobAmp * (OPT.bob ? 1 : 0);
   const ex = P.x, ey = P.y + EYE + stepOff + bob, ez = P.z;
   const eyeBlk = getBlock(Math.floor(ex), Math.floor(P.y + EYE), Math.floor(ez));
   const under = eyeBlk === 10;

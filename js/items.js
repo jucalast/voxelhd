@@ -74,16 +74,7 @@ const RECIPES = [
 ];
 const STATION_NAME = { 18: 'bancada', 19: 'fornalha' };
 
-const inv = { order: [], n: {} };
-let creative = false;
-function invAdd(id, c) { if (!inv.n[id]) { inv.n[id] = 0; inv.order.push(id); } inv.n[id] += c; updateHotbar(); }
-function invTake(id, c) {
-  if (!inv.n[id]) return;
-  inv.n[id] -= c;
-  if (inv.n[id] <= 0) { delete inv.n[id]; inv.order.splice(inv.order.indexOf(id), 1); }
-  updateHotbar();
-}
-const invHas = (id, c) => (inv.n[id] || 0) >= c;
+// (inventário: ver inventory.js)
 
 /* ---- ícones: blocos usam a textura; itens são pixel art desenhada ---- */
 const iconCache = {};

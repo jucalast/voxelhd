@@ -30,6 +30,19 @@ Requer um navegador com WebGL2 (Chrome, Edge, Firefox, Safari recentes).
 
 No celular: joystick virtual, arrastar a tela para olhar e botões de ação.
 
+## Interface
+
+Menus e inventário usam as texturas do próprio jogo (madeira, pedra, grama) para ter visual de jogo.
+
+- **Menu:** Jogar/Continuar, Mundos, Opções e Controles. No celular as telas se adaptam.
+- **Opções:** sensibilidade, campo de visão, volume, distância de renderização, qualidade, sombras,
+  balanço da câmera e FPS na tela — tudo salvo no navegador.
+- **Inventário (`E`):** 27 slots de mochila + 9 da barra rápida, pilhas de até 64 (ferramentas não empilham).
+  Clique pega/solta, botão direito divide ou coloca 1, `Shift`+clique move rápido, `1`–`9` sobre um slot troca
+  com a barra. Tooltips com dureza, ferramenta ideal e nível exigido.
+- **Fabricação:** receitas em cartões por categoria, com detalhe dos ingredientes, exigência de bancada/fornalha
+  por perto e botão "Máx.". O modo criativo ganha uma paleta com busca e lixeira.
+
 ## Qualidade e desempenho
 
 O menu tem **Auto / Baixa / Média / Alta**. Cada preset ajusta resolução de render, tamanho do mapa de sombras,
@@ -48,12 +61,14 @@ mapa de sombras reaproveitado entre quadros e buffers reutilizados (sem alocaç�
 
 ```
 index.html          marcação da página e ordem de carregamento dos scripts
-css/style.css       estilos (HUD, menu, inventário, toque, erro)
+css/style.css       estilos base (HUD de depuração, mira, toque, erro)
+css/gui.css         tema de jogo: painéis de madeira, botões de pedra, slots, menu, inventário
 js/
   errors.js         captura de erros globais (mostra mensagem em vez de tela preta)
   config.js         constantes do mundo e tabela de blocos (BLK)
   worker.js         Web Worker: terreno + greedy meshing (serializado em Blob)
   textures.js       texturas procedurais 32px + mapas de normal/altura
+  theme.js          transforma as texturas do jogo em fundos da interface (--tx-*)
   mathutil.js       matrizes e vetores
   gl.js             contexto WebGL2, compilação de shaders, perda de contexto
   shaders.js        GLSL e programas (mundo, sombra, água, céu, fumaça)
@@ -61,12 +76,14 @@ js/
   workers-pool.js   pool de workers
   world.js          chunks, streaming, malhas
   audio.js          som sintetizado (Web Audio)
-  items.js          itens, ferramentas, receitas, inventário, ícones
-  ui.js             hotbar, avisos, UI de inventário/fabricação
+  items.js          itens, ferramentas, receitas e ícones
+  inventory.js      modelo do inventário: 36 slots, pilhas de até 64, migração de saves
+  ui.js             barra rápida, avisos e janela de inventário (arrastar e soltar, fabricação, criativo)
   player.js         física, colisão, raycast
   storage.js        menu, mundos salvos (IndexedDB), autosave
   input.js          teclado/mouse/toque, clima, quebrar e colocar
-  settings.js       presets de qualidade e resolução dinâmica
+  settings.js       presets de qualidade, resolução dinâmica e opções do jogador
+  menu.js           telas do menu (principal, mundos, opções, controles)
   sky.js            céu e iluminação
   camera.js         frustum culling e matriz de luz
   main.js           loop principal de renderização
@@ -88,4 +105,5 @@ apenas blocos conhecidos, e que os buffers de malha são consistentes (índices 
 ## Saves
 
 Os mundos ficam no IndexedDB do navegador (várias seeds/mundos). Há autosave periódico e ao fechar/ocultar a aba.
-O formato tem campo de versão (`v`) para permitir migrações futuras.
+O formato tem campo de versão (`v`); o inventário é salvo como lista de slots (v3) e saves antigos
+(`{order, n}`) são migrados automaticamente.
