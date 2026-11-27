@@ -96,7 +96,7 @@ function raycast(ox, oy, oz, dx, dy, dz, maxD) {
   let px = x, py = y, pz = z, t = 0;
   while (t <= maxD) {
     const b = getBlock(x, y, z);
-    if (b > 0 && b !== 10) return { x, y, z, px, py, pz };
+    if (b > 0 && b !== 10) return { x, y, z, px, py, pz, t };
     px = x; py = y; pz = z;
     if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; }
     else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; }

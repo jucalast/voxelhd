@@ -3,9 +3,9 @@
 
 // Cada preset controla o custo por pixel (parallax, autossombra), a sombra, a escala de render e a distância.
 const QUALITY = {
-  low:  { label: 'Baixa', scale: 0.6,  shadowSize: 1024, shadows: false, pomMax: 0,  pomMin: 0,  pomDist: 0,  selfSteps: 0, R: 5, plantR: 42, shadowEvery: 3 },
-  med:  { label: 'Média', scale: 0.85, shadowSize: 1024, shadows: true,  pomMax: 16, pomMin: 8,  pomDist: 20, selfSteps: 4, R: 7, plantR: 60, shadowEvery: 3 },
-  high: { label: 'Alta',  scale: 1.0,  shadowSize: 2048, shadows: true,  pomMax: 32, pomMin: 12, pomDist: 30, selfSteps: 8, R: 8, plantR: 78, shadowEvery: 2 }
+  low:  { label: 'Baixa', scale: 0.6,  mobMax: 5, shadowSize: 1024, shadows: false, pomMax: 0,  pomMin: 0,  pomDist: 0,  selfSteps: 0, R: 5, plantR: 42, shadowEvery: 3 },
+  med:  { label: 'Média', scale: 0.85, mobMax: 9, shadowSize: 1024, shadows: true,  pomMax: 16, pomMin: 8,  pomDist: 20, selfSteps: 4, R: 7, plantR: 60, shadowEvery: 3 },
+  high: { label: 'Alta',  scale: 1.0,  mobMax: 14, shadowSize: 2048, shadows: true,  pomMax: 32, pomMin: 12, pomDist: 30, selfSteps: 8, R: 8, plantR: 78, shadowEvery: 2 }
 };
 const QUALITY_MODES = ['auto', 'low', 'med', 'high'];
 

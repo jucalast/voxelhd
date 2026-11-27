@@ -48,6 +48,9 @@ aparece um cartão com essas dicas.
 - **Cavernas:** túneis e salas por ruído 3D (~7% do subsolo), com a superfície preservada. Minérios aparecem nas paredes.
 - **Luz do céu por face:** cavernas e áreas cobertas escurecem de verdade; lanternas e fogueiras iluminam.
 - **Blocos novos:** Neve e Cacto.
+- **Luz de bloco propagada:** lanternas, fogueiras e fornalhas iluminam por inundação (alcance de 7 blocos, atravessa bordas de chunk e é barrada por paredes), sem limite de fontes.
+- **Água que flui:** oceanos e lagos são fontes; ao escavar ao lado, a água cai, se espalha até 7 blocos com nível decrescente, contorna obstáculos e seca quando perde o suprimento (a água corrente não é salva; buracos escavados voltam a fluir ao recarregar).
+- **Animais:** ovelhas, porcos e galinhas (caixas coloridas) nascem de dia na grama, passeiam, desviam de penhascos e água, pulam degraus de 1 bloco e fogem quando atacados. Atacar = segurar o botão de quebrar (ou segurar o dedo no celular). Soltam lã, carne crua (assável na fornalha) e pena.
 
 ## Jogo
 
@@ -112,12 +115,21 @@ js/
   sky.js            céu e iluminação
   camera.js         frustum culling e matriz de luz
   drops.js          itens soltos no chão: física, coleta e renderização
+  fluids.js         água que flui (fontes, nível 1-7, secar)
+  mobs.js           animais: IA, combate, geometria e renderização
   main.js           loop principal de renderização
-tests/run.js        testes (estrutura do projeto + worker)
+tests/run.js        testes (estrutura, worker, luz, água, animais, inventário, toque, qualidade, persistência)
+tools/stamp.js      grava ?v=<hash> nos scripts/CSS do index.html (evita HTML novo com JS antigo do cache)
 ```
 
 Os scripts são clássicos (sem `import`) e compartilham o escopo global na ordem do `index.html`, o que evita as
 restrições de módulos ES em `file://`. O worker é serializado em `Blob` pelo mesmo motivo.
+
+## Publicar
+
+Depois de mudar qualquer arquivo de `js/` ou `css/`, rode **`npm run stamp`** (ou `node tools/stamp.js`) antes de commitar:
+ele atualiza os carimbos `?v=` do `index.html`, e o `npm test` falha se estiverem desatualizados. O GitHub Pages cacheia por ~10 min;
+sem os carimbos, um visitante poderia receber o HTML novo com um script antigo.
 
 ## Testes
 

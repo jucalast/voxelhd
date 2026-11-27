@@ -9,7 +9,7 @@ const NAMES = {
   19: 'Fornalha', 20: 'Minério de carvão', 21: 'Minério de ferro', 22: 'Minério de ouro', 23: 'Minério de diamante', 24: 'Arenito',
   25: 'Tijolos de pedra', 26: 'Lã vermelha', 27: 'Lã amarela', 28: 'Lã branca', 29: 'Lanterna', 30: 'Fogueira', 31: 'Neve', 32: 'Cacto',
   100: 'Graveto', 101: 'Carvão', 102: 'Lingote de ferro', 103: 'Lingote de ouro', 104: 'Diamante', 105: 'Fibra',
-  106: 'Acendedor manual',
+  106: 'Acendedor manual', 107: 'Carne crua', 108: 'Carne assada', 109: 'Pena',
   110: 'Picareta de madeira', 111: 'Picareta de pedra', 112: 'Picareta de ferro', 113: 'Machado de madeira', 114: 'Machado de pedra',
   115: 'Machado de ferro', 116: 'Pá de madeira', 117: 'Pá de pedra', 118: 'Pá de ferro', 119: 'Picareta de diamante'
 };
@@ -70,7 +70,8 @@ const RECIPES = [
   { out: [103, 1], need: { 22: 1, 101: 1 }, st: 19, name: 'Fundir ouro' },
   { out: [9, 2], need: { 4: 2, 101: 1 }, st: 19, name: 'Fundir vidro' },
   { out: [3, 1], need: { 8: 1, 101: 1 }, st: 19, name: 'Fundir pedra' },
-  { out: [16, 2], need: { 2: 4, 101: 1 }, st: 19, name: 'Assar tijolos' }
+  { out: [16, 2], need: { 2: 4, 101: 1 }, st: 19, name: 'Assar tijolos' },
+  { out: [108, 1], need: { 107: 1, 101: 1 }, st: 19, name: 'Assar carne' }
 ];
 const STATION_NAME = { 18: 'bancada', 19: 'fornalha' };
 
@@ -97,6 +98,13 @@ function iconOf(id) {
     else if (id === 102 || id === 103) { const b = id === 102 ? ['#cfcfd8', '#f2f2f6', '#8e8e9a'] : ['#f0c832', '#fff0a0', '#b8901c']; g.fillStyle = b[0]; g.fillRect(3, 6, 10, 5); g.fillStyle = b[1]; g.fillRect(3, 6, 10, 1); g.fillStyle = b[2]; g.fillRect(3, 10, 10, 1); }
     else if (id === 104) { const pts = []; for (let dy = -5; dy <= 5; dy++) { const hw = 5 - Math.abs(dy); for (let dx = -hw; dx <= hw; dx++) pts.push([8 + dx, 8 + dy]); } P(pts, '#5ae6e0'); P([[6, 6], [7, 5], [5, 7]], '#d8fffd'); P([[9, 10], [10, 9], [8, 11]], '#27a8b0'); }
     else if (id === 105) { for (const q of [[8, 13, 4, 4], [8, 13, 8, 3], [8, 13, 12, 5], [8, 13, 6, 3]]) P(line(q[0], q[1], q[2], q[3]), '#6eaa3c'); }
+    else if (id === 107 || id === 108) {                         // bife cru (rosado) / assado (marrom)
+      const c = id === 107 ? ['#dc6c7a', '#f4a0a8', '#a4404c'] : ['#96582e', '#c4824c', '#66381a'], pts = [], hi = [], lo = [];
+      for (let yy = 3; yy < 14; yy++) for (let xx = 2; xx < 15; xx++) { const e = ((xx - 8.5) / 6.3) ** 2 + ((yy - 8.5) / 4.6) ** 2; if (e < 1) { pts.push([xx, yy]); if (e > 0.72) lo.push([xx, yy]); else if (yy < 7 && e < 0.35) hi.push([xx, yy]); } }
+      P(pts, c[0]); P(hi, c[1]); P(lo, c[2]);
+      P([[11, 8], [12, 8], [12, 9]], id === 107 ? '#f6e6e0' : '#e0b890');         // osso/gordura
+    }
+    else if (id === 109) { P(line(3, 13, 12, 3), '#f2f2ee'); P(line(4, 13, 13, 4), '#d6d6d0'); P(line(3, 12, 8, 7), '#e6e6e0'); P(line(5, 12, 10, 5), '#e6e6e0'); P(line(3, 13, 2, 14), '#8a8a84'); }
     else if (id === 106) { handle(3, 13, 11, 5); handle(6, 12, 13, 8); P([[11, 4], [12, 3], [12, 5], [13, 4]], '#ff9922'); P([[11, 5], [12, 4]], '#fff088'); }
     else if (TOOL[id]) {
       const t = TOOL[id], col = MAT[t.t];

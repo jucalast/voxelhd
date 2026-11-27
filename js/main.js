@@ -32,7 +32,7 @@ function frame(now) {
   const pcx = Math.floor(P.x) >> 4, pcz = Math.floor(P.z) >> 4;
   if (currentWorld) schedule(pcx, pcz);
   processResults(4);
-  if (ready) { updateDrops(dt); tickFluids(dt); }
+  if (ready) { updateDrops(dt); tickFluids(dt); if (locked) updateMobs(dt); }
 
   if (!ready) {
     if (currentWorld) {
@@ -220,6 +220,7 @@ function frame(now) {
 
   // itens soltos no chão
   drawDrops(VP, ex, ey, ez, Math.min(1, 0.3 + (S.ambS[0] + S.ambS[1] + S.ambS[2]) * 0.55));
+  drawMobs(VP, ex, ey, ez, [Math.min(1.5, S.ambS[0] * 0.9 + S.LCol[0] * 0.4), Math.min(1.5, S.ambS[1] * 0.9 + S.LCol[1] * 0.4), Math.min(1.5, S.ambS[2] * 0.9 + S.LCol[2] * 0.4)], fogC, fogNear, fogFar, seed);
 
   // água
   gl.useProgram(progWater);
@@ -319,7 +320,13 @@ function frame(now) {
     if (touchMode) target = touchAim.active ? aimAt(touchAim.x, touchAim.y) : null;   // no celular a mira é o dedo
     else target = raycast(P.x, P.y + EYE, P.z, fx, fy, fz, 6);
     breakCool -= dt;
-    if (held === 0 && target) {
+    // animais: segurar/atacar bate no animal sob a mira se ele estiver mais perto que o bloco
+    const aimD = (touchMode && touchAim.active) ? aimRay(touchAim.x, touchAim.y) : [fx, fy, fz];
+    const mobHit = held === 0 ? pickMob(P.x, P.y + EYE, P.z, aimD[0], aimD[1], aimD[2], 3.6) : null;
+    if (mobHit && (!target || mobHit.t <= (target.t || 0) + 0.05)) {
+      brk = null; brkEl.style.display = 'none';
+      if (attackCool <= 0) { attackCool = 0.42; attackMob(mobHit.m, mobDamage(), P.x, P.z); }
+    } else if (held === 0 && target) {
       const tb = getBlock(target.x, target.y, target.z);
       if (!brk || brk.x !== target.x || brk.y !== target.y || brk.z !== target.z) brk = { x: target.x, y: target.y, z: target.z, p: 0 };
       if (breakCool <= 0) {

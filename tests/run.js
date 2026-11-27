@@ -41,6 +41,7 @@ test('ordem das novas dependências: textures < theme; items < inventory < ui; i
   assert.ok(at('camera.js') < at('drops.js') && at('drops.js') < at('main.js'));
   assert.ok(at('input.js') < at('touch.js') && at('touch.js') < at('settings.js'));
   assert.ok(at('world.js') < at('fluids.js') && at('fluids.js') < at('main.js'));
+  assert.ok(at('drops.js') < at('mobs.js') && at('mobs.js') < at('main.js'));
 });
 test('index.html tem os elementos que os módulos de interface procuram', () => {
   for (const id of ['hotbar', 'inv', 'cursor-item', 'tip', 'item-name', 'menu', 'btn-play', 'status', 'w-list', 'w-name', 'w-seed', 'w-create', 'w-save',
@@ -485,6 +486,122 @@ test('célula em chunk não carregado é reenfileirada e depois descartada (sem 
   F.fluidQ.set('x', [1, 1, 1, 0]);
   const real = F.getBlock; F.getBlock = real;                   // getBlock do mock nunca devolve -1: valida só que o laço termina
   assert.ok(F.settle(50) < 50);
+});
+
+// ---------- animais (mobs.js com mundo simulado) ----------
+console.log('Animais (mobs.js)');
+function loadMobs(opts = {}) {
+  const code = fs.readFileSync(path.join(root, 'js', 'mobs.js'), 'utf8');
+  return new Function('opts', `
+    let seed = 12345; const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const M = globalThis.Math; const Math = new Proxy(M, { get: (t, k) => (k === 'random' ? rng : t[k]) });
+    const W = new Map(); const k = (x, y, z) => x + ',' + y + ',' + z;
+    const floor = opts.floor || (() => true);
+    const getBlock = (x, y, z) => {
+      if (x < -50 || x > 200 || z < -50 || z > 200) return -1;
+      const v = W.get(k(x, y, z)); if (v !== undefined) return v;
+      if (y < 0) return 3;
+      if (y < 10) return floor(x, z) ? 3 : 0;
+      if (y === 10) return floor(x, z) ? 1 : 0;                  // grama no topo do chão (y=10)
+      return 0;
+    };
+    const solid = (id) => id !== 0 && id !== 10 && !(id >= 11 && id <= 14);
+    const isPlant = (id) => id >= 11 && id <= 14;
+    const P = { x: 100, y: 11, z: 100 }; let timeA = 1.2, creative = false; const selTool = () => null;
+    const sounds = []; const puff = () => sounds.push(1);
+    const drops = []; const spawnDrop = (id, count, x, y, z) => drops.push({ id, count, x, y, z });
+    ${code}
+    return { mobs, MOB_TYPES, spawnMob, updateMobs, stepMob, pickMob, attackMob, mobVerts, mobSurface, trySpawnMobs, W, P, drops, sounds, setTime: (v) => { timeA = v; }, setCreative: (v) => { creative = v; },
+      mobDamage, mobBuf, getBlock, resetSpawn: () => { mobSpawnT = 0; } };
+  `)(opts);
+}
+const runMobs = (M, m, secs, dt = 0.05) => { for (let t = 0; t < secs; t += dt) M.stepMob(m, dt); };
+test('o animal cai, pousa no chão (y≈11) e fica em pé', () => {
+  const M = loadMobs(); const m = M.spawnMob('pig', 20.5, 25, 20.5); m.moving = false; m.timer = 99;
+  runMobs(M, m, 3);
+  assert.ok(Math.abs(m.y - 11) < 0.01, 'y final ' + m.y); assert.strictEqual(m.onGround, true);
+});
+test('passeia sozinho: anda pelo chão e não cai nem some', () => {
+  const M = loadMobs(); const m = M.spawnMob('sheep', 20.5, 11, 20.5);
+  const x0 = m.x, z0 = m.z; let moved = 0;
+  for (let t = 0; t < 60; t += 0.05) { M.stepMob(m, 0.05); moved = Math.max(moved, Math.hypot(m.x - x0, m.z - z0)); assert.ok(Math.abs(m.y - 11) < 0.05, 'saiu do chão: y=' + m.y); }
+  assert.ok(moved > 1.5, 'andou só ' + moved.toFixed(2));
+});
+test('não pula de penhasco: fica na plataforma mesmo andando 2 minutos', () => {
+  const M = loadMobs({ floor: (x, z) => x <= 22 });             // plataforma até x=22; depois é um abismo
+  const m = M.spawnMob('pig', 21.5, 11, 20.5); m.dirx = 1; m.dirz = 0; m.moving = true; m.timer = 5;
+  for (let t = 0; t < 120; t += 0.05) { M.stepMob(m, 0.05); assert.ok(m.y > 10.9 && m.x < 23.1, 'caiu: ' + m.x.toFixed(2) + ',' + m.y.toFixed(2)); }
+});
+test('não entra na água ao passear', () => {
+  const M = loadMobs(); for (let x = 25; x <= 40; x++) for (let z = 0; z <= 60; z++) { M.W.set(x + ',10,' + z, 10); }
+  const m = M.spawnMob('pig', 22.5, 11, 20.5); m.dirx = 1; m.dirz = 0; m.moving = true; m.timer = 30;
+  for (let t = 0; t < 20; t += 0.05) { M.stepMob(m, 0.05); assert.ok(m.x < 25.1, 'entrou na água em x=' + m.x.toFixed(2)); m.moving = true; m.timer = 30; m.dirx = 1; m.dirz = 0; }
+});
+test('sobe degrau de 1 bloco pulando, mas não atravessa parede de 2 blocos', () => {
+  const M = loadMobs(); M.W.set('24,11,20', 3);                  // degrau de 1
+  const a = M.spawnMob('sheep', 21.5, 11, 20.5); a.dirx = 1; a.dirz = 0; let maxY = 0;
+  for (let t = 0; t < 6; t += 0.05) { a.moving = true; a.timer = 30; a.dirx = 1; a.dirz = 0; M.stepMob(a, 0.05); maxY = Math.max(maxY, a.y); }
+  assert.ok(a.x > 25 && maxY > 11.9, 'não passou pelo degrau: x=' + a.x.toFixed(2) + ' alturaMax=' + maxY.toFixed(2));   // sobe no bloco e desce do outro lado
+  const N = loadMobs(); N.W.set('24,11,20', 3); N.W.set('24,12,20', 3);                 // parede de 2
+  const b = N.spawnMob('sheep', 21.5, 11, 20.5);
+  for (let t = 0; t < 8; t += 0.05) { b.moving = true; b.timer = 30; b.dirx = 1; b.dirz = 0; N.stepMob(b, 0.05); }
+  assert.ok(b.x < 24, 'atravessou a parede: x=' + b.x.toFixed(2));
+});
+test('ataque: tira vida, empurra para longe, faz fugir; a morte solta o item certo e remove o animal', () => {
+  const M = loadMobs(); const m = M.spawnMob('sheep', 101.5, 11, 100.5); M.P.x = 100; M.P.z = 100.5;
+  m.moving = false; m.timer = 99;
+  assert.strictEqual(M.attackMob(m, 2, M.P.x, M.P.z), false);
+  assert.strictEqual(m.hp, 6); assert.ok(m.panic > 0 && m.kx > 1, 'deveria fugir/ser empurrado');
+  const x0 = m.x; runMobs(M, m, 0.5); assert.ok(m.x > x0 + 0.5, 'deveria se afastar do jogador');
+  assert.strictEqual(M.attackMob(m, 99, M.P.x, M.P.z), true);
+  assert.strictEqual(M.mobs.length, 0);
+  assert.strictEqual(M.drops.length, 1); assert.strictEqual(M.drops[0].id, 28); assert.ok(M.drops[0].count >= 1 && M.drops[0].count <= 2);
+});
+test('porco solta carne crua e galinha solta pena; no criativo um golpe basta', () => {
+  const M = loadMobs(); M.setCreative(true);
+  const pig = M.spawnMob('pig', 50.5, 11, 50.5), hen = M.spawnMob('chicken', 52.5, 11, 50.5);
+  assert.strictEqual(M.mobDamage(), 99);
+  assert.strictEqual(M.attackMob(pig, M.mobDamage(), 0, 0), true); assert.strictEqual(M.attackMob(hen, M.mobDamage(), 0, 0), true);
+  assert.deepStrictEqual(M.drops.map((d) => d.id).sort(), [107, 109]);
+});
+test('mira: o raio acerta o animal mais próximo, erra quando aponta para o lado e respeita o alcance', () => {
+  const M = loadMobs(); const a = M.spawnMob('pig', 100.5, 11, 102.5), b = M.spawnMob('sheep', 100.5, 11, 104.5);
+  const hit = M.pickMob(100.5, 12.6, 100, 0, -0.3, 1, 6);
+  assert.ok(hit && hit.m === a, 'deveria acertar o porco, o mais perto');
+  assert.ok(hit.t > 1 && hit.t < 3);
+  assert.strictEqual(M.pickMob(100.5, 12.6, 100, 1, 0, 0, 6), null, 'apontando para o lado');
+  assert.strictEqual(M.pickMob(100.5, 12.6, 100, 0, -0.3, 1, 1.0), null, 'fora do alcance');
+});
+test('nasce só de dia, só em grama com espaço livre, respeitando o máximo', () => {
+  const M = loadMobs();
+  M.setTime(-1.0);                                              // noite
+  for (let i = 0; i < 40; i++) { M.resetSpawn(); M.trySpawnMobs(0.01); }
+  assert.strictEqual(M.mobs.length, 0, 'nasceu de noite');
+  M.setTime(1.2);
+  for (let i = 0; i < 80; i++) { M.resetSpawn(); M.trySpawnMobs(0.01); }
+  assert.ok(M.mobs.length > 0 && M.mobs.length <= 10, 'qtd ' + M.mobs.length);
+  for (const m of M.mobs) { assert.ok(Math.abs(m.y - 11) < 0.01); const d = Math.hypot(m.x - M.P.x, m.z - M.P.z); assert.ok(d > 12 && d < 46, 'distância ' + d); }
+  M.W.set('50,11,50', 3); M.W.set('50,12,50', 3); assert.strictEqual(M.mobSurface(50, 50), -1, 'sem espaço livre em cima');
+  M.W.set('60,10,60', 3); assert.strictEqual(M.mobSurface(60, 60), -1, 'só grama serve de chão');
+});
+test('animais muito longe somem; os próximos ficam', () => {
+  const M = loadMobs(); M.spawnMob('pig', 100.5, 11, 101.5); M.spawnMob('pig', 190.5, 11, 190.5);
+  M.updateMobs(0.05);
+  assert.strictEqual(M.mobs.length, 1);
+});
+test('geometria: 36 vértices por caixa, a frente gira com o rumo e as pernas balançam em oposição', () => {
+  const M = loadMobs(); const m = M.spawnMob('sheep', 0, 0, 0); m.hurtT = 0;
+  const parts = M.MOB_TYPES.sheep.parts.length;
+  const n = M.mobVerts(m, M.mobBuf, 0, 0, 0, 0);
+  assert.strictEqual(n, parts * 36 * 6);
+  const headPos = (yaw) => { m.yaw = yaw; const out = new Float32Array(36 * 6 * 20); M.mobVerts(m, out, 0, 0, 0, 0); const o = 36 * 6; let sx = 0, sz = 0; for (let i = 0; i < 36; i++) { sx += out[o + i * 6]; sz += out[o + i * 6 + 2]; } return [sx / 36, sz / 36]; };
+  const f0 = headPos(0), f90 = headPos(Math.PI / 2);
+  assert.ok(f0[1] > 0.4 && Math.abs(f0[0]) < 0.05, 'yaw 0: cabeça à frente (+z) ' + f0);
+  assert.ok(f90[0] > 0.4 && Math.abs(f90[1]) < 0.05, 'yaw 90°: cabeça em +x ' + f90);
+  m.yaw = 0; m.moving = true; m.leg = Math.PI / 2;
+  const out = new Float32Array(36 * 6 * 20); M.mobVerts(m, out, 0, 0, 0, 0);
+  const legZ = (idx) => { let s = 0; const o = (4 + idx) * 36 * 6; for (let i = 0; i < 36; i++) s += out[o + i * 6 + 2]; return s / 36; };
+  assert.ok(legZ(0) * legZ(1) < 0 || Math.abs(legZ(0) - legZ(1)) > 0.01, 'pernas de lados opostos balançam em fases opostas');
 });
 
 // ---------- cavernas, biomas e luz do céu ----------
