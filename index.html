@@ -210,29 +210,39 @@
     #menu {
       position: fixed;
       inset: 0;
-      background: rgba(20, 12, 6, .66);
-      backdrop-filter: blur(5px);
+      background: radial-gradient(circle at 50% 30%, rgba(42, 28, 16, .62), rgba(10, 8, 6, .84));
+      backdrop-filter: blur(8px);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
       cursor: pointer;
-      gap: 14px
+      gap: 12px;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      z-index: 20
     }
 
     #menu h1 {
       margin: 0;
-      font-size: 46px;
-      letter-spacing: 3px;
-      font-weight: 300
+      font-size: clamp(32px, 7vw, 56px);
+      letter-spacing: 5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #fff5d6 0%, #ffd27d 55%, #d68d34 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 0 #3f2409) drop-shadow(0 8px 20px rgba(0, 0, 0, .7))
     }
 
     #menu p {
       margin: 0;
       max-width: 640px;
-      line-height: 1.6;
-      color: #e6dccb
+      line-height: 1.55;
+      color: #e6dccb;
+      font-size: 13px
     }
 
     #menu b {
@@ -241,22 +251,55 @@
     }
 
     #status {
-      font-size: 18px;
-      color: #fff !important
+      font-size: 14px;
+      color: #ffe8bd !important;
+      background: rgba(0, 0, 0, .35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid #ffe0b030
+    }
+
+    #btn-play {
+      background: linear-gradient(180deg, #ffd97d, #e09f3e);
+      color: #2b1806;
+      border: 2px solid #fff2c4;
+      border-radius: 12px;
+      padding: 12px 42px;
+      font: 900 18px system-ui;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 5px 0 #8a5614, 0 10px 24px rgba(0, 0, 0, .55);
+      transition: transform .08s, box-shadow .08s, filter .12s
+    }
+
+    #btn-play:hover:not(:disabled) {
+      filter: brightness(1.08)
+    }
+
+    #btn-play:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #8a5614, 0 4px 12px rgba(0, 0, 0, .45)
+    }
+
+    #btn-play:disabled {
+      opacity: .5;
+      cursor: wait
     }
 
     #worlds-box {
-      width: min(520px, 90vw);
-      background: rgba(34, 24, 14, .82);
-      border: 1px solid #ffe0b03d;
-      border-radius: 12px;
+      width: min(540px, 94vw);
+      background: rgba(28, 19, 11, .9);
+      border: 2px solid #ffe0b040;
+      box-shadow: inset 0 1px 0 #ffe0b024, 0 14px 36px rgba(0, 0, 0, .6);
+      border-radius: 14px;
       padding: 12px;
       text-align: left;
       cursor: default;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 42vh
+      max-height: 38vh
     }
 
     #worlds-box .w-new {
@@ -344,19 +387,23 @@
     #inv {
       position: fixed;
       inset: 0;
-      background: rgba(20, 12, 6, .7);
-      backdrop-filter: blur(6px);
+      background: rgba(12, 8, 4, .76);
+      backdrop-filter: blur(8px);
       display: none;
       align-items: center;
-      justify-content: center
+      justify-content: center;
+      z-index: 15;
+      padding: 10px;
+      box-sizing: border-box
     }
 
     #inv .panel {
-      width: min(980px, 94vw);
-      height: min(600px, 88vh);
-      background: rgba(40, 28, 16, .92);
-      border: 1px solid #ffe0b04d;
-      border-radius: 14px;
+      width: min(980px, 96vw);
+      height: min(620px, 90vh);
+      background: linear-gradient(180deg, rgba(44, 30, 18, .96), rgba(28, 19, 11, .97));
+      border: 2px solid #ffe0b055;
+      box-shadow: inset 0 1px 0 #ffe0b033, 0 20px 50px rgba(0, 0, 0, .75);
+      border-radius: 16px;
       display: flex;
       flex-direction: column;
       overflow: hidden
@@ -365,9 +412,10 @@
     #inv .head {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 10px 16px;
-      border-bottom: 1px solid #ffe0b033
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid #ffe0b033;
+      flex-wrap: wrap
     }
 
     #inv .head .sp {
@@ -542,13 +590,14 @@
 
     #joy {
       position: fixed;
-      left: 20px;
+      left: 18px;
       bottom: 24px;
       width: 118px;
       height: 118px;
       border-radius: 50%;
-      background: rgba(24, 16, 8, .38);
-      border: 2px solid #ffe0b044;
+      background: radial-gradient(circle, rgba(32, 22, 12, .25), rgba(18, 12, 6, .58));
+      border: 2px solid #ffe0b055;
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, .45), 0 4px 16px rgba(0, 0, 0, .35);
       pointer-events: auto;
       touch-action: none
     }
@@ -561,114 +610,235 @@
       height: 48px;
       margin: -24px 0 0 -24px;
       border-radius: 50%;
-      background: rgba(255, 224, 176, .45);
-      border: 2px solid #ffe3b0aa;
+      background: radial-gradient(circle at 35% 35%, #fff0c8, #d49844);
+      border: 2px solid #fff5d6;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, .5);
       pointer-events: none
     }
 
     #t-acts {
       position: fixed;
-      right: 18px;
+      right: 16px;
       bottom: 24px;
       display: grid;
-      grid-template-columns: repeat(2, 62px);
+      grid-template-columns: repeat(2, 64px);
       gap: 10px;
       pointer-events: auto
     }
 
     .tbtn {
-      width: 62px;
-      height: 62px;
+      width: 64px;
+      height: 64px;
       border-radius: 16px;
-      border: 2px solid #ffe0b055;
-      background: rgba(24, 16, 8, .52);
+      border: 2px solid #ffe0b066;
+      background: rgba(28, 19, 11, .68);
       color: #fff;
-      font: 700 12px system-ui;
+      font: 700 11px system-ui;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 2px;
       text-align: center;
-      backdrop-filter: blur(4px);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 0 rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .15);
       touch-action: none
+    }
+
+    .tbtn span {
+      font-size: 18px;
+      line-height: 1
+    }
+
+    #t-brk {
+      border-color: rgba(255, 138, 102, .65)
+    }
+
+    #t-plc {
+      border-color: rgba(142, 232, 148, .65)
+    }
+
+    #t-down {
+      display: none;
+      grid-column: 1 / span 2;
+      width: 100%;
+      height: 42px;
+      flex-direction: row;
+      gap: 6px
+    }
+
+    body.flying #t-down {
+      display: flex
     }
 
     .tbtn:active,
     .tbtn.on {
-      background: rgba(255, 217, 138, .42);
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, .45);
+      background: rgba(255, 217, 138, .48);
       border-color: #ffe3b0
     }
 
     #t-jump {
       grid-column: 1 / span 2;
       width: 100%;
-      height: 50px
+      height: 50px;
+      flex-direction: row;
+      gap: 6px
     }
 
     #t-top {
       position: fixed;
-      right: 14px;
-      top: 12px;
+      right: 12px;
+      top: 10px;
       display: flex;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 68vw;
       pointer-events: auto
     }
 
     .tsm {
-      padding: 8px 12px;
+      padding: 7px 11px;
       border-radius: 10px;
       border: 1px solid #ffe0b055;
-      background: rgba(24, 16, 8, .56);
+      background: rgba(24, 16, 8, .68);
       color: #fff;
-      font: 600 12px system-ui;
-      backdrop-filter: blur(4px);
+      font: 700 12px system-ui;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
       touch-action: none
+    }
+
+    .tsm:active {
+      transform: scale(.95);
+      background: rgba(255, 217, 138, .35)
+    }
+
+    .hint-touch {
+      display: none
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+      .hint-pc {
+        display: none
+      }
+
+      .hint-touch {
+        display: block
+      }
     }
 
     @media (max-width: 780px) {
       #hotbar {
-        bottom: 10px;
+        bottom: 8px;
         gap: 4px;
-        padding: 4px
+        padding: 4px;
+        max-width: calc(100vw - 16px)
       }
 
       .slot {
-        width: 36px;
-        height: 36px
+        width: clamp(32px, 9.2vw, 42px);
+        height: clamp(32px, 9.2vw, 42px)
       }
 
       #joy {
-        width: 100px;
-        height: 100px;
-        left: 14px;
-        bottom: 58px
+        width: 98px;
+        height: 98px;
+        left: 12px;
+        bottom: 62px
       }
 
       #joy-knob {
-        width: 40px;
-        height: 40px;
-        margin: -20px 0 0 -20px
+        width: 38px;
+        height: 38px;
+        margin: -19px 0 0 -19px
       }
 
       #t-acts {
-        right: 14px;
-        bottom: 58px;
+        right: 12px;
+        bottom: 62px;
         grid-template-columns: repeat(2, 54px);
-        gap: 8px
+        gap: 7px
       }
 
       .tbtn {
         width: 54px;
         height: 54px;
-        font-size: 11px
+        font-size: 10px;
+        border-radius: 14px
+      }
+
+      .tbtn span {
+        font-size: 16px
       }
 
       #t-jump {
-        height: 44px
+        height: 42px
       }
 
       #dbg {
-        font-size: 10px;
-        padding: 5px 7px
+        font-size: 9px;
+        padding: 4px 6px;
+        max-width: 44vw;
+        overflow: hidden
+      }
+
+      #inv .body {
+        flex-direction: column
+      }
+
+      #inv .left {
+        width: auto;
+        max-height: 34%;
+        border-right: none;
+        border-bottom: 1px solid #ffe0b033
+      }
+
+      #inv .col {
+        padding: 10px 12px
+      }
+
+      .rec {
+        flex-wrap: wrap;
+        gap: 6px
+      }
+
+      .rec .nm {
+        width: auto;
+        flex: 1;
+        min-width: 120px
+      }
+
+      .hint-pc {
+        display: none
+      }
+
+      .hint-touch {
+        display: block
+      }
+    }
+
+    @media (max-height: 500px) {
+      #menu {
+        justify-content: flex-start;
+        padding-top: 10px;
+        gap: 8px
+      }
+
+      #worlds-box {
+        max-height: 48vh
+      }
+
+      #joy {
+        bottom: 14px;
+        left: 14px
+      }
+
+      #t-acts {
+        bottom: 14px;
+        right: 14px
       }
     }
   </style>
@@ -685,22 +855,25 @@
   <div id="dbg"></div>
   <div id="touch-ui">
     <div id="t-top">
-      <button class="tsm" id="t-inv">Inv</button>
-      <button class="tsm" id="t-fly">Voar</button>
-      <button class="tsm" id="t-mode">Modo</button>
-      <button class="tsm" id="t-wth">Clima</button>
+      <button class="tsm" id="t-inv">🎒 Inv</button>
+      <button class="tsm" id="t-fly">🕊 Voar</button>
+      <button class="tsm" id="t-mode">⚙ Modo</button>
+      <button class="tsm" id="t-wth">🌦 Clima</button>
+      <button class="tsm" id="t-menu">⏸ Menu</button>
     </div>
     <div id="joy"><div id="joy-knob"></div></div>
     <div id="t-acts">
-      <button class="tbtn" id="t-brk">Quebrar</button>
-      <button class="tbtn" id="t-plc">Colocar</button>
-      <button class="tbtn" id="t-jump">Pular</button>
+      <button class="tbtn" id="t-brk"><span>⛏</span>Quebrar</button>
+      <button class="tbtn" id="t-plc"><span>🧱</span>Colocar</button>
+      <button class="tbtn" id="t-jump"><span>⬆</span>Pular</button>
+      <button class="tbtn" id="t-down"><span>⬇</span>Descer</button>
     </div>
   </div>
   <div id="inv"></div>
   <div id="menu">
     <h1>VoxelHD</h1>
     <p id="status">Carregando mundos…</p>
+    <button id="btn-play" disabled>▶ Jogar</button>
     <div id="worlds-box">
       <div class="w-new">
         <input class="wn" id="w-name" placeholder="Nome do novo mundo" maxlength="28">
@@ -710,12 +883,13 @@
       </div>
       <div id="w-list"></div>
     </div>
-    <p><b>WASD</b> mover · <b>Espaço</b> pular · <b>Shift</b> correr · <b>F</b> voar<br>
+    <p class="hint-pc"><b>WASD</b> mover · <b>Espaço</b> pular · <b>Shift</b> correr · <b>F</b> voar<br>
       <b>Segurar clique esq.</b> quebrar · <b>Clique dir.</b> colocar · <b>1-9 / roda</b> escolher item<br>
       <b>E</b> inventário e fabricação · <b>G</b> modo criativo/sobrevivência · <b>C</b> clima<br>
       <b>T</b> pausa o tempo · <b>Y</b> +1h · <b>B</b> sombras · <b>H</b> esconde HUD · <b>M</b> som · <b>+ / −</b>
       distância · <b>, / .</b> FOV
     </p>
+    <p class="hint-touch"><b>Joystick</b> andar/correr · <b>Arraste a tela</b> olhar · <b>Toque nos blocos da barra</b> trocar item</p>
   </div>
 
   <script>
@@ -2154,7 +2328,7 @@ void main(){
     let ready = false, locked = false, touchMode = !!(window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches);
     if (touchMode) document.body.classList.add('touch');
     const keys = {};
-    let joyX = 0, joyY = 0, tJump = false;
+    let joyX = 0, joyY = 0, tJump = false, tDown = false;
     let fovBase = 72, sprintAmt = 0, stepOff = 0, bobPhase = 0, bobAmp = 0, stepDist = 0;
 
     function collides(x, y, z) {
@@ -2207,7 +2381,7 @@ void main(){
       P.vx += (wx * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vx) * k;
       P.vz += (wz * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vz) * k;
       if (P.fly) {
-        const t = (((keys.Space || tJump) ? 1 : 0) - ((keys.ShiftLeft || keys.ShiftRight) && !f ? 1 : 0)) * 10;
+        const t = (((keys.Space || tJump) ? 1 : 0) - (((keys.ShiftLeft || keys.ShiftRight) && !f || tDown) ? 1 : 0)) * 10;
         P.vy += (t - P.vy) * Math.min(1, dt * 10);
       } else if (inWater) {
         P.vy -= 6 * dt; P.vy = Math.max(P.vy, -3);
@@ -2323,7 +2497,7 @@ void main(){
     function loadWorld(w) {
       for (const ch of chunks.values()) freeSections(ch);
       chunks.clear(); edits.clear(); urgent.length = 0; results.length = 0;
-      lastPcx = 1e9; lastPcz = 1e9; ready = false; dirtySave = false;
+      lastPcx = 1e9; lastPcz = 1e9; ready = false; dirtySave = false; if (typeof btnPlay !== 'undefined') btnPlay.disabled = true;
       if (window._smoke) window._smoke = { pts: [], scanT: 0, emitT: 0, smokeList: [], lightList: [] };
       if (window._sparks) window._sparks.length = 0;
       currentWorld = w;
@@ -2432,6 +2606,12 @@ void main(){
         }
       }
     }
+    const btnPlay = document.getElementById('btn-play');
+    btnPlay.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isT = e.pointerType === 'touch' || (e.pointerType !== 'mouse' && touchMode);
+      startPlay(isT);
+    });
     menu.addEventListener('click', (e) => {
       const isT = e.pointerType === 'touch' || (e.pointerType !== 'mouse' && touchMode);
       startPlay(isT);
@@ -2582,10 +2762,19 @@ void main(){
       else { placeBlock(); held = 2; holdT = 0.28; }
     }, () => { held = -1; ignite = null; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a'; });
     bindHold('t-jump', () => { tJump = true; }, () => { tJump = false; });
+    bindHold('t-down', () => { tDown = true; }, () => { tDown = false; });
     document.getElementById('t-inv').addEventListener('click', (e) => { e.stopPropagation(); openUI(); });
-    document.getElementById('t-fly').addEventListener('click', (e) => { e.stopPropagation(); P.fly = !P.fly; P.vy = 0; toast(P.fly ? 'Voando' : 'Andando'); });
+    document.getElementById('t-fly').addEventListener('click', (e) => {
+      e.stopPropagation(); P.fly = !P.fly; P.vy = 0;
+      document.body.classList.toggle('flying', P.fly);
+      toast(P.fly ? 'Voando' : 'Andando');
+    });
     document.getElementById('t-mode').addEventListener('click', (e) => { e.stopPropagation(); creative = !creative; toast(creative ? 'Modo criativo' : 'Modo sobrevivência'); updateHotbar(); });
     document.getElementById('t-wth').addEventListener('click', (e) => { e.stopPropagation(); cycleWeather(); });
+    document.getElementById('t-menu').addEventListener('click', (e) => {
+      e.stopPropagation(); locked = false; document.body.classList.remove('playing');
+      menu.style.display = 'flex'; saveCurrentWorld(false);
+    });
 
     /* ---------------------------------------------------------------------
        Céu / iluminação (ciclo dia-noite, paleta lo-fi / vintage)
@@ -2665,7 +2854,6 @@ void main(){
       coldAmt += ((weatherMode >= 1 ? 1 : 0) - coldAmt) * Math.min(1, dt * 0.45);
       rainAmt += ((weatherMode === 2 ? 1 : 0) - rainAmt) * Math.min(1, dt * 0.45);
       const windAmt = 1.0 + coldAmt * 0.5 + rainAmt * 1.1;
-      if (rainGain && AC) rainGain.gain.setTargetAtTime(rainAmt * (under ? 0.01 : 0.085), AC.currentTime, 0.15);
       const seed = Math.random() * 100;
 
       const pcx = Math.floor(P.x) >> 4, pcz = Math.floor(P.z) >> 4;
@@ -2689,7 +2877,8 @@ void main(){
               pendingSpawn = false;
             }
             ready = true;
-            statusEl.textContent = 'Clique para jogar (' + currentWorld.name + ')';
+            btnPlay.disabled = false;
+            statusEl.textContent = 'Pronto: ' + currentWorld.name;
             saveCurrentWorld(false);
             toast('Mundo pronto: ' + currentWorld.name);
           }
@@ -2718,6 +2907,7 @@ void main(){
       const eyeBlk = getBlock(Math.floor(ex), Math.floor(P.y + EYE), Math.floor(ez));
       const under = eyeBlk === 10;
       waterEl.style.display = under ? 'block' : 'none';
+      if (rainGain && AC) rainGain.gain.setTargetAtTime(rainAmt * (under ? 0.01 : 0.085), AC.currentTime, 0.15);
 
       // ---- iluminação ----
       const S = skyState(timeA, coldAmt, rainAmt);
