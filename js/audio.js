@@ -31,6 +31,8 @@ function puff(freq, dur, vol, q) {
 }
 const MATFREQ = { 1: 520, 2: 480, 3: 1500, 4: 900, 5: 800, 6: 2600, 7: 900, 8: 1700, 9: 3800, 10: 700, 11: 2800, 12: 2800, 13: 2800, 14: 2800, 15: 1300, 31: 700, 32: 1500, 33: 1900, 34: 1700, 35: 1500, 36: 450, 37: 2300, 38: 2500, 39: 3000, 40: 850, 41: 3800 };
 for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) MATFREQ[PART0 + m * 6 + k] = MATFREQ[PART_MATS[m]];
+for (let i = DOOR0; i <= PART1; i++) MATFREQ[i] = 850;
+MATFREQ[98] = MATFREQ[99] = 1700;
 const sndStep = (id) => puff(MATFREQ[id] || 1200, 0.09, 0.22, 0.9);
 const sndBreak = (id) => { puff((MATFREQ[id] || 1200) * 0.7, 0.22, 0.6, 0.7); puff((MATFREQ[id] || 1200) * 1.6, 0.1, 0.3, 1.2); };
 const sndPlace = (id) => puff((MATFREQ[id] || 1200) * 0.9, 0.12, 0.45, 1.0);

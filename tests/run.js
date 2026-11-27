@@ -617,17 +617,20 @@ console.log('Lajes, escadas e mundos embutidos');
   });
   test('formas: laje = 1 caixa, escada = 2 caixas; ids 42..89 herdam as texturas do material', () => {
     const cfg = new Function(fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8') + '\nreturn { partBoxes, isPart, BLK, PART0, PART1 };')();
-    assert.strictEqual(cfg.PART0, 42); assert.strictEqual(cfg.PART1, 89);
+    assert.strictEqual(cfg.PART0, 42); assert.strictEqual(cfg.PART1, 97);
     assert.strictEqual(cfg.partBoxes(42).length, 1); assert.strictEqual(cfg.partBoxes(44).length, 2);
     assert.deepStrictEqual(cfg.BLK[62], cfg.BLK[33]);
-    assert.ok(!cfg.isPart(41) && !cfg.isPart(90));
+    assert.ok(!cfg.isPart(41) && !cfg.isPart(98) && cfg.isPart(90) && cfg.isPart(97));
+    const dt = new Function(fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8') + '\nreturn { doorToggled, partBoxes };')();
+    for (let id = 90; id <= 97; id++) assert.strictEqual(dt.doorToggled(dt.doorToggled(id)), id, 'porta ' + id);
+    assert.ok(dt.doorToggled(90) >= 90 && dt.doorToggled(94) >= 94 && dt.doorToggled(94) <= 97 && dt.doorToggled(90) <= 93);
   });
   test('mundo embutido worlds/mansao.json é um save válido com a mansão', () => {
-    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'mansao.json'), 'utf8'));
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'mansao-moderna.json'), 'utf8'));
     assert.ok(w.id && w.name && Number.isInteger(w.seed) && w.player && w.inv.slots.length === 36);
     const total = w.edits.reduce((n, e) => n + e[1].length, 0);
     assert.ok(total > 20000, 'edições: ' + total);
-    for (const [k, pairs] of w.edits) for (const [i, id] of pairs) { assert.ok(i >= 0 && i < 16 * 96 * 16 && id >= 0 && id <= 89, 'id ' + id); }
+    for (const [k, pairs] of w.edits) for (const [i, id] of pairs) { assert.ok(i >= 0 && i < 16 * 96 * 16 && id >= 0 && id <= 99, 'id ' + id); }
     assert.ok(/importBundledWorlds/.test(fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8')));
   });
   test('o jogo não carrega o gerador da mansão (só tools/)', () => {

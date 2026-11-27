@@ -130,12 +130,16 @@ restrições de módulos ES em `file://`. O worker é serializado em `Blob` pelo
 - **Blocos parciais** (ids 42–89): laje (baixo/cima) e escada para 8 materiais (tábuas, pedregulho, tijolos de pedra, mármore, mogno, tijolos, ardósia, arenito). Colisão exata, raio de mira exato, degrau automático de meio bloco. A laje vai para cima se você clica na metade de cima; a escada sobe na direção do olhar. O mesher usa posições em **meias-unidades** (vértices ×2; o vertex shader divide por 2).
 - **Itens**: espadas (madeira→diamante, mais dano e gastam durabilidade), bússola (direção, coordenadas e origem), relógio (hora), balde (pega e solta água fonte), chave, taça e coroa.
 - **Materiais**: mármore, coluna, ardósia, carpete real, blocos de ouro/ferro/diamante, mogno, vitral.
+- **Portas** (ids 90–97, item 131): clique para abrir/fechar; colisão exata; concreto branco/grafite (98, 99).
 
-## Mundo "A Mansão" (no banco, não no código)
+## Mundo "Mansão Moderna" (no banco, não no código)
 
-A mansão **não é gerada pelo jogo**. Ela é um save comum (`worlds/mansao.json`: seed + edições de blocos) montado por `node tools/build-mansion-world.js [seed]`
-(gerador em `tools/mansion-gen.js`: salão de 3 andares, alas, torres, jardim, muro, porão com cofre; terreno nivelado). No primeiro acesso o jogo importa o arquivo para o
-IndexedDB (`importBundledWorlds`, uma vez por navegador) e abre esse mundo; depois ele é editável e salvo como qualquer outro. Começa com um kit (espada, ferramentas, bússola, relógio, balde, materiais).
+A mansão **não é gerada pelo jogo**. Ela é um save comum (`worlds/mansao-moderna.json`: seed + edições de blocos) montado por `node tools/build-mansion-world.js [seed]`
+(projeto em `tools/mansion-gen.js`). No primeiro acesso o jogo importa o arquivo para o IndexedDB (`importBundledWorlds`, uma vez por navegador) e abre esse mundo; depois ele é editável e salvo como qualquer outro.
+
+Casa moderna de 2 andares com paredes de vidro, concreto branco/grafite e madeira: sala (sofá, TV, mesa de centro), jantar (mesa e cadeiras), cozinha (balcões, ilha, fogão, geladeira), escritório, banheiro (banheira), despensa,
+2 quartos com cama/guarda-roupa/escrivaninha, biblioteca/lounge, terraço com braseiro, **piscina**, garagem, jardim com muro e portão, e um **porão** com cinema, adega, sala de jogos e o **COFRE**
+(sala de blocos de ferro com ouro e diamante; porta no fundo do porão, à direita de quem desce a escada da despensa). Todas as portas abrem e fecham ao clicar.
 
 ## Publicar
 

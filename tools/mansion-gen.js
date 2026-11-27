@@ -1,273 +1,243 @@
 'use strict';
-/* tools/mansion-gen.js — gerador da mansão (FERRAMENTA de build; NÃO faz parte do jogo). Usado por build-mansion-world.js
-   Lote local: u (leste-oeste) -32..32, v (profundidade; frente = +v) -25..27, y relativo ao chão (0 = topo do terreno) -6..26.
-   Partes: salão central de 3 andares, duas alas de 2 andares, 4 torres com escadas, pórtico com colunas e frontão,
-   jardim com fontes e muro com portão, porão com cofre. Cada mansão tem uma rotação (0..3) e o terreno do lote é nivelado. */
-function mansionModule(env) {
-  const { hash, heightAt, SEA, H } = env;
-  const abs = Math.abs, min = Math.min, max = Math.max;
-  const ST_E = 62, ST_W = 63, ST_S = 64, ST_N = 65, SLAB_M = 60, SLAB_MT = 61, SLAB_W = 66, SLAB_WT = 67, CH_E = 68, CH_W = 69, CH_S = 70, CH_N = 71;   // escadas/lajes de mármore e mogno (ids do jogo)
-  const MARBLE = 33, PILLAR = 34, TILE = 35, CARPET = 36, GOLD = 37, IRON = 38, DIAM = 39, DARK = 40, VITRAL = 41;
-  const GLASS = 9, LANTERN = 29, SHELF = 17, BENCH = 18, FURN = 19, BRICK = 25, LEAVES = 6, WATER = 10, WOOL_R = 26, WOOL_W = 28;
-  const U0 = -32, U1 = 32, V0 = -25, V1 = 27, YB = -6, YT = 26, R = 36;
-  const mod = (a, n) => ((a % n) + n) % n;
+/* tools/mansion-gen.js — projeto da mansão MODERNA (FERRAMENTA de build; NÃO faz parte do jogo).
+   Usado por build-mansion-world.js, que grava o resultado como um mundo salvo (worlds/mansao.json).
+   Coordenadas locais: u = leste(+)/oeste(-), v = profundidade (frente/portão = +v), y = altura (0 = chão do terreno).
+   Tudo é desenhado num mapa esparso {u,v,y -> id}; id 0 = ar explícito (escavações do porão).
+   Volumes: térreo 45×23 (sala, jantar, cozinha, escritório, banheiro, despensa, hall), andar de cima em balanço sobre o terraço
+   (2 quartos, corredor, biblioteca/lounge), porão (cinema, adega, COFRE), terraço com deck, piscina nos fundos, jardim com muro e portão. */
 
-  /* ---------- onde ficam as mansões ---------- */
-  const cache = new Map();
-  let spawnM = null, spawnDone = false;
-  function siteOk(mx, mz) {                                   // terreno firme, plano o bastante e fora d'água/montanha
-    let lo = 999, hi = -1, sum = 0, n = 0;
-    for (let du = -30; du <= 30; du += 15) for (let dv = -24; dv <= 24; dv += 12) {
-      const h = heightAt(mx + du, mz + dv); lo = min(lo, h); hi = max(hi, h); sum += h; n++;
-    }
-    if (lo <= SEA + 4 || hi - lo > 14 || hi > 54) return null;
-    return min(Math.round(sum / n), 52);
-  }
-  const mk = (x, z, gy, extra) => Object.assign({ x, z, gy, rot: Math.floor(hash(x, z, 303) * 4) }, extra);
-  function cellMansion(cx, cz) {
-    const k = cx + ',' + cz;
-    if (cache.has(k)) return cache.get(k);
-    let res = null;
-    if (hash(cx, cz, 300) < 0.45) {
-      for (let t = 0; t < 8 && !res; t++) {
-        const mx = cx * 512 + 70 + Math.floor(hash(cx * 16 + t, cz, 301) * 372), mz = cz * 512 + 70 + Math.floor(hash(cx, cz * 16 + t, 302) * 372);
-        const gy = siteOk(mx, mz);
-        if (gy !== null) res = mk(mx, mz, gy);
-      }
-    }
-    cache.set(k, res);
-    return res;
-  }
-  function spawnMansion() {                                   // sempre existe uma perto do ponto inicial (75..170 blocos)
-    if (spawnDone) return spawnM;
-    spawnDone = true;
-    for (let t = 0; t < 120 && !spawnM; t++) {
-      const a = hash(t, 0, 310) * 6.2832, r = 75 + (t % 16) * 6 + hash(t, 1, 311) * 20;
-      const mx = Math.floor(8 + Math.sin(a) * r), mz = Math.floor(8 + Math.cos(a) * r), gy = siteOk(mx, mz);
-      if (gy !== null) spawnM = mk(mx, mz, gy, { spawn: true });
-    }
-    return spawnM;
-  }
-  function near(wx, wz, r) {                                  // mansões cujo lote pode alcançar a janela (wx±r, wz±r)
-    const out = [], seen = new Set();
-    const add = (m) => { if (m && !seen.has(m.x + ',' + m.z) && abs(m.x - wx) <= r + R && abs(m.z - wz) <= r + R) { seen.add(m.x + ',' + m.z); out.push(m); } };
-    add(spawnMansion());
-    for (let cx = Math.floor((wx - r - R) / 512); cx <= Math.floor((wx + r + R) / 512); cx++)
-      for (let cz = Math.floor((wz - r - R) / 512); cz <= Math.floor((wz + r + R) / 512); cz++) add(cellMansion(cx, cz));
-    return out;
-  }
-  function reset() { cache.clear(); spawnM = null; spawnDone = false; }
+const bounds = { U0: -34, U1: 34, V0: -28, V1: 30, YB: -8, YT: 12 };
 
-  /* ---------- coordenadas ---------- */
-  function toLocal(m, x, z) {
-    const dx = x - m.x, dz = z - m.z;
-    return m.rot === 0 ? [dx, dz] : m.rot === 1 ? [dz, -dx] : m.rot === 2 ? [-dx, -dz] : [-dz, dx];
-  }
-  function toWorld(m, u, v) {                                 // inverso de toLocal
-    return m.rot === 0 ? [m.x + u, m.z + v] : m.rot === 1 ? [m.x - v, m.z + u] : m.rot === 2 ? [m.x - u, m.z - v] : [m.x + v, m.z - u];
-  }
-  function lotDist(m, x, z) {                                 // distância (chebyshev) até o lote; 0 = dentro
-    const [u, v] = toLocal(m, x, z);
-    return max(u < U0 ? U0 - u : u > U1 ? u - U1 : 0, v < V0 ? V0 - v : v > V1 ? v - V1 : 0);
-  }
-  function adjust(list, x, z, base) {                         // nivela o terreno do lote e suaviza as bordas (9 blocos)
-    for (const m of list) {
-      const d = lotDist(m, x, z);
-      if (d === 0) return m.gy;
-      if (d < 9) { const t = d / 9, s = t * t * (3 - 2 * t); return Math.round(m.gy * (1 - s) + base * s); }
-    }
-    return base;
-  }
-  const inside = (list, x, z, margin) => list.some((m) => lotDist(m, x, z) <= margin);
+// ids do jogo
+const W = 98, G = 99, WOOD = 40, GLASS = 9, PLANKS = 7, MARBLE = 33, LANTERN = 29, SHELF = 17, CARPET = 36, WOOL_R = 26, WOOL_Y = 27, WOOL_W = 28;
+const FURN = 19, BENCH = 18, IRON = 38, GOLD = 37, DIAM = 39, WATER = 10, LEAVES = 6, LOG = 5, COLUMN = 34, CAMP = 30, ROSE = 12, DAND = 13, GRASS_T = 11;
+const MST = (f) => 62 + f, MSLAB = 60;             // mármore: escada (f: 0 +x, 1 -x, 2 +z, 3 -z = lado alto) e laje
+const CHAIR = (f) => 68 + f, WSLAB = 66, WSLAB_T = 67;   // mogno
+const SOFA = (f) => 80 + f;                         // ardósia (tecido azul-acinzentado)
+const PSLAB = 42;                                   // laje de tábuas
 
-  /* ---------- peças ---------- */
-  function hipRoof(u, v, y, u0, u1, v0, v1, y0, cap) {       // telhado de quatro águas (casca de 2 blocos)
-    const du = min(u - u0, u1 - u), dv = min(v - v0, v1 - v);
-    if (du < 0 || dv < 0) return undefined;
-    const ys = y0 + min(du, dv, cap);
-    return (y === ys || y === ys - 1) ? TILE : undefined;
-  }
-  const winRow = (y) => y >= 1 && (y % 5 === 2 || y % 5 === 3);
-  function wallCell(w, y, front) {
-    if (winRow(y) && mod(w, 4) === 2) return front ? VITRAL : GLASS;
-    if (y >= 1 && mod(w, 6) === 0) return PILLAR;
-    return MARBLE;
-  }
+function build() {
+  const M = new Map();
+  const K = (u, v, y) => ((u + 64) * 128 + (v + 64)) * 64 + (y + 16);
+  const set = (u, v, y, id) => { M.set(K(u, v, y), id); };
+  const rg = (a, b) => { const o = []; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) o.push(i); return o; };
+  const fill = (u0, u1, v0, v1, y0, y1, id) => { for (const u of rg(u0, u1)) for (const v of rg(v0, v1)) for (const y of rg(y0, y1)) set(u, v, y, id); };
+  // porta de 2 blocos: eixo 'z' = parede com normal z (frente/fundos), 'x' = parede com normal x
+  const door = (u, v, y, axis) => { const k = axis === 'x' ? 2 : 0; set(u, v, y, 90 + k); set(u, v, y + 1, 94 + k); };
+  const tree = (u, v, h) => {
+    for (let y = 1; y <= h; y++) set(u, v, y, LOG);
+    for (let y = h - 1; y <= h + 2; y++) { const r = y >= h + 2 ? 1 : 2; for (let du = -r; du <= r; du++) for (let dv = -r; dv <= r; dv++) { if (Math.abs(du) === r && Math.abs(dv) === r && y !== h) continue; if (!(du === 0 && dv === 0 && y < h + 1)) set(u + du, v + dv, y, LEAVES); } }
+  };
 
-  // aberturas (portas e arcos) valem sobre qualquer parede
-  function opening(u, v, y) {
-    const au = abs(u), av = abs(v);
-    if (v === 13 && au <= 2 && y >= 1 && y <= 4 && !(au === 2 && y === 4)) return true;       // porta principal
-    if (v === 13 && au <= 1 && y >= 6 && y <= 8) return true;                                  // porta da sacada
-    if (v === -13 && au <= 1 && y >= 1 && y <= 3) return true;                                 // porta dos fundos
-    if (au === 11 && av <= 2 && ((y >= 1 && y <= 4) || (y >= 6 && y <= 9))) return true;       // arcos salão <-> alas
-    if (au === 19 && av <= 1 && ((y >= 1 && y <= 3) || (y >= 6 && y <= 8))) return true;       // portas internas das alas
-    if ((v === 10 || v === 11 || v === -10 || v === -11) && abs(au - 26) <= 1 && y >= 1 && y <= 3) return true;   // ala <-> torre
-    if (y === 0 && u >= -9 && u <= -7 && v >= -8 && v <= -4) return true;                      // abertura da escada do porão
-    if (y === 5 && u >= 7 && u <= 9 && v >= -10 && v <= -7) return true;                       // abertura da escada 1o -> 2o andar
-    if (y === 10 && u >= -9 && u <= -7 && v >= -10 && v <= -7) return true;                   // abertura da escada 2o -> 3o andar
-    return false;
-  }
+  /* ============================ PORÃO (y -6..-1) ============================ */
+  fill(-22, 22, -10, 12, -6, 0, G);                              // casca (o teto do porão é o piso do térreo, y = 0)
+  fill(-21, 21, -9, 11, -5, -1, 0);                             // escava o interior
+  fill(-21, 21, -9, 11, -6, -6, G);                             // piso
+  // cinema (oeste/frente): tela, carpete, poltronas em dois níveis, bar
+  fill(-20, -3, 1, 10, -6, -6, CARPET);
+  fill(-21, -21, 3, 8, -5, -2, G);                              // tela
+  fill(-21, -21, 4, 7, -4, -3, 35);                             // (painel escuro em ardósia dentro da tela)
+  for (const v of rg(3, 8)) { set(-14, v, -5, SOFA(0)); set(-11, v, -5, W); set(-12, v, -5, W); set(-10, v, -5, W); set(-11, v, -4, SOFA(0)); }
+  fill(-4, -3, 2, 9, -5, -5, WOOD); fill(-4, -3, 2, 9, -4, -4, MSLAB);   // bar
+  for (const v of [3, 5, 7]) set(-2, v, -5, CHAIR(0));          // bancos do bar
+  for (const [u, v] of [[-16, 2], [-16, 10], [-8, 2], [-8, 10]]) set(u, v, -1, LANTERN);
+  // adega (oeste/fundos)
+  fill(-21, -12, -9, -9, -5, -3, SHELF); fill(-21, -21, -8, -3, -5, -3, SHELF);
+  fill(-17, -15, -6, -5, -5, -5, WOOD); fill(-17, -15, -6, -5, -4, -4, WSLAB);   // mesa de degustação
+  set(-12, -3, -5, CHAIR(1)); set(-18, -4, -5, CHAIR(0)); set(-18, -7, -5, CHAIR(0));
+  fill(-12, -12, -9, -2, -5, -1, W);                            // parede da adega
+  door(-12, -3, -5, 'x');
+  for (const [u, v] of [[-18, -3], [-14, -7]]) set(u, v, -1, LANTERN);
+  // sala de jogos (centro/fundos): mesa e puffs
+  fill(-8, -4, -6, -5, -5, -5, MARBLE); fill(-8, -4, -6, -5, -4, -4, MSLAB);
+  for (const u of [-7, -5]) { set(u, -8, -5, SOFA(3)); set(u, -3, -5, SOFA(2)); }
+  fill(-10, 4, -9, -9, -5, -2, G);                               // painel de fundo
+  for (const u of [-6, 0, 6]) set(u, -3, -1, LANTERN);
+  fill(-10, -10, -9, -2, -5, -1, W);                            // divisória da sala de jogos / adega
+  set(-10, -4, -5, 0); set(-10, -4, -4, 0); set(-10, -3, -5, 0); set(-10, -3, -4, 0);
+  // escada para o porão (despensa): desce para +u
+  fill(12, 17, -7, -5, 0, 0, 0);
+  for (let i = 0; i <= 5; i++) { const u = 12 + i; for (const v of rg(-7, -5)) { set(u, v, -i, MST(1)); for (let y = -5; y < -i; y++) set(u, v, y, MARBLE); } }
+  // COFRE (leste/frente): casca de blocos de ferro, porta de madeira reforçada, ouro e diamantes
+  fill(13, 22, 2, 11, -6, -1, IRON); fill(14, 21, 3, 10, -5, -1, 0);
+  fill(14, 21, 3, 10, -6, -6, G); fill(15, 20, 4, 9, -6, -6, CARPET);
+  door(17, 2, -5, 'z'); set(16, 2, -5, G); set(18, 2, -5, G); set(16, 2, -4, G); set(18, 2, -4, G);
+  for (const u of rg(15, 20)) { set(u, 10, -5, [GOLD, DIAM, IRON][u % 3]); set(u, 10, -4, [DIAM, GOLD, GOLD][u % 3]); }
+  fill(15, 20, 10, 10, -3, -3, 0);
+  set(14, 10, -5, GOLD); set(21, 10, -5, GOLD); set(14, 9, -5, DIAM); set(21, 9, -5, DIAM);
+  fill(17, 18, 6, 7, -5, -5, MSLAB);                             // pedestal central
+  set(17, 6, -4, LANTERN); set(18, 7, -4, LANTERN);
+  for (const [u, v] of [[15, 4], [20, 4], [15, 8], [20, 8]]) set(u, v, -1, LANTERN);
+  // corredor ligando a escada ao cofre e ao cinema
+  fill(-1, 10, 2, 2, -5, -1, 0);
 
-  function basement(u, v, y) {
-    if (v === -12 && abs(u) <= 8 && (y === -5 || y === -4) && mod(u, 2) === 0) return [GOLD, IRON, DIAM][mod(u / 2 + 4, 3)];   // cofre
-    if (abs(u) === 6 && mod(v, 6) === 0 && y >= -5) return PILLAR;
-    if (y === -1 && mod(u, 8) === 0 && mod(v, 8) === 0) return LANTERN;
-    return 0;
+  /* ============================ TÉRREO (y 0..5) ============================ */
+  fill(-22, 22, -10, 12, 0, 0, G);                               // laje do piso (grafite por baixo)
+  fill(-21, 21, 0, 11, 0, 0, PLANKS);                            // sala/jantar: madeira
+  fill(12, 21, 0, 11, 0, 0, MARBLE);                             // cozinha: mármore
+  fill(-1, 1, 0, 11, 0, 0, MARBLE);                              // faixa de entrada
+  fill(-21, 21, -9, -2, 0, 0, MARBLE);                           // zona dos fundos
+  fill(-21, -12, -9, -2, 0, 0, PLANKS);                          // escritório
+  fill(-22, 22, -10, 12, 5, 5, W);                               // teto (e piso do andar de cima)
+  // paredes externas
+  for (const u of rg(-22, 22)) for (const y of rg(1, 4)) { set(u, 12, y, W); set(u, -10, y, W); }
+  for (const v of rg(-10, 12)) for (const y of rg(1, 4)) { set(-22, v, y, W); set(22, v, y, W); }
+  const PIL = [-22, -14, -7, 7, 14, 22];
+  for (const u of rg(-21, 21)) for (const y of rg(1, 4)) {       // fachada e fundos: vidro de piso a teto
+    if (PIL.includes(u)) continue;
+    set(u, 12, y, GLASS); set(u, -10, y, GLASS);
   }
+  for (const u of PIL) for (const y of rg(1, 4)) { set(u, 12, y, G); set(u, -10, y, G); }
+  for (const v of rg(-10, 12)) for (const y of rg(1, 4)) { if (v === -10 || v === 12) { set(-22, v, y, G); set(22, v, y, G); } }
+  for (const [u0, u1] of [[-22, -22], [22, 22]]) for (const v of rg(3, 9)) for (const y of rg(2, 4)) set(u0, v, y, GLASS);   // janelas laterais da sala/cozinha
+  for (const [u0] of [[-22], [22]]) for (const v of rg(-7, -4)) for (const y of rg(2, 3)) set(u0, v, y, GLASS);
+  for (const u0 of [-22, 22]) for (const v of rg(-3, 1)) for (const y of rg(1, 4)) set(u0, v, y, WOOD);                          // painel de madeira
+  // entrada principal e porta dos fundos (par de portas + bandeira de vidro)
+  for (const vv of [12, -10]) { for (const y of rg(1, 4)) { set(-1, vv, y, G); set(2, vv, y, G); } door(0, vv, 1, 'z'); door(1, vv, 1, 'z'); for (const u of [0, 1]) { set(u, vv, 3, GLASS); set(u, vv, 4, GLASS); } }
+  // divisórias internas
+  for (const u of rg(-21, 21)) for (const y of rg(1, 4)) set(u, -1, y, W);
+  for (const u of [-17, -7, 14]) { door(u, -1, 1, 'z'); }
+  for (const y of rg(1, 4)) for (const u of rg(0, 8)) set(u, -1, y, 0);                   // arco do hall
+  for (const y of rg(3, 4)) for (const u of rg(0, 8)) set(u, -1, y, W);                   // verga do arco
+  for (const v of rg(-9, -2)) for (const y of rg(1, 4)) { set(-11, v, y, W); set(-3, v, y, W); set(10, v, y, W); }
+  for (const u of [-11, -3, 10]) { /* sem portas: acesso pelo v=-1 */ }
 
-  function hall(u, v, y) {
-    const roof = hipRoof(u, v, y, -12, 12, -14, 14, 15, 6);
-    if (roof !== undefined) return roof;
-    const au = abs(u), av = abs(v);
-    if (au > 11 || av > 13) return undefined;
-    if (y < 0) {                                                                // porão
-      if (y < -6) return undefined;
-      if (y === -6 || au === 11 || av === 13) return MARBLE;
-      if (u >= -9 && u <= -7) { const j = v + 9; if (j >= 1 && j <= 5 && y <= -j) return y === -j ? ST_N : MARBLE; }   // degraus (descem para +v)
-      return basement(u, v, y);
-    }
-    if (au === 11 || av === 13) return y <= 14 ? wallCell(au === 11 ? v : u, y, av === 13 && v > 0) : undefined;
-    if (y === 0) return au <= 2 ? CARPET : MARBLE;
-    if (y === 5) return DARK;
-    if (y === 10 || y === 15) return MARBLE;
-    if (y > 15) return undefined;
-    // degraus 1o -> 2o andar (leste) e 2o -> 3o (oeste): sobem para +v
-    if (u >= 7 && u <= 9) { const k = v + 11; if (k >= 1 && k <= 5 && y >= 1 && y <= k) return y === k ? ST_S : MARBLE; }
-    if (u >= -9 && u <= -7) { const k = v + 11; if (k >= 1 && k <= 5 && y >= 6 && y <= 5 + k) return y === 5 + k ? ST_S : MARBLE; }
-    if (au === 4 && (v === -8 || v === 0 || v === 8) && (y === 4 || y === 9 || y === 14)) return LANTERN;   // lustres
-    if (v === 12 && au >= 4 && au <= 10 && ((y >= 6 && y <= 8) || (y >= 11 && y <= 13))) return SHELF;     // estantes
-    return 0;
-  }
+  // ---- sala de estar ----
+  fill(-17, -8, 2, 9, 0, 0, CARPET);
+  fill(-21, -21, 3, 8, 1, 1, WOOD); fill(-21, -21, 4, 7, 2, 3, G); set(-21, 3, 2, WOOD); set(-21, 8, 2, WOOD);   // móvel de TV e tela
+  for (const v of rg(3, 8)) set(-7, v, 1, SOFA(0));              // sofá virado para a TV
+  set(-7, 2, 1, SOFA(0)); set(-7, 9, 1, SOFA(0));
+  fill(-11, -10, 4, 7, 1, 1, WSLAB);                             // mesa de centro
+  set(-11, 2, 1, SOFA(3)); set(-11, 9, 1, SOFA(2)); set(-10, 2, 1, SOFA(3)); set(-10, 9, 1, SOFA(2));   // poltronas
+  fill(-21, -18, 0, 0, 1, 3, SHELF);                             // estante
+  set(-21, 10, 1, ROSE); set(-21, 11, 1, DAND); set(-2, 11, 1, ROSE); set(-2, 0, 1, DAND);
+  set(-21, 10, 2, 0);
+  for (const [u, v] of [[-16, 3], [-16, 9], [-8, 3], [-8, 9], [-3, 6]]) set(u, v, 4, LANTERN);
+  // ---- jantar ----
+  fill(4, 9, 5, 7, 1, 1, WSLAB);
+  for (const u of [5, 7, 9]) { set(u, 4, 1, CHAIR(3)); set(u, 8, 1, CHAIR(2)); }
+  set(3, 6, 1, CHAIR(1)); set(10, 6, 1, CHAIR(0));
+  for (const u of [5, 8]) set(u, 6, 4, LANTERN);
+  fill(2, 11, 0, 0, 1, 2, WOOD); fill(2, 11, 0, 0, 3, 3, MSLAB);   // aparador
+  // ---- cozinha ----
+  fill(21, 21, 1, 9, 1, 1, WOOD); fill(21, 21, 1, 9, 2, 2, MSLAB); fill(21, 21, 1, 9, 3, 4, WOOD);   // balcão e armários altos
+  set(21, 3, 1, FURN); set(21, 7, 1, BENCH);                      // fogão e pia
+  fill(21, 21, 10, 11, 1, 3, IRON);                               // geladeira
+  fill(15, 17, 4, 8, 1, 1, WOOD); fill(15, 17, 4, 8, 2, 2, MSLAB);   // ilha
+  for (const v of [4, 6, 8]) set(18, v, 1, CHAIR(0));
+  for (const v of [5, 7]) set(16, v, 4, LANTERN);
+  fill(12, 12, 1, 3, 1, 3, SHELF);                                 // despensa aberta
+  // ---- escritório ----
+  fill(-20, -16, -8, -8, 1, 1, WSLAB); set(-18, -7, 1, CHAIR(2));
+  fill(-21, -21, -8, -3, 1, 3, SHELF);
+  for (const [u, v] of [[-18, -4], [-14, -6]]) set(u, v, 4, LANTERN);
+  // ---- banheiro ----
+  fill(-10, -7, -9, -7, 1, 1, MARBLE); fill(-9, -8, -8, -8, 1, 1, WATER);            // banheira (água dentro)
+  set(-5, -9, 1, MST(3)); fill(-5, -4, -3, -3, 1, 1, MARBLE); fill(-5, -5, -3, -3, 2, 3, GLASS);   // vaso e pia com espelho
+  for (const [u, v] of [[-7, -5], [-5, -5]]) set(u, v, 4, LANTERN);
+  // ---- hall e despensa ----
+  for (const u of rg(-2, 9)) set(u, -9, 1, u % 3 === 0 ? ROSE : 0);
+  for (const [u, v] of [[0, -6], [6, -3]]) set(u, v, 4, LANTERN);
+  fill(21, 21, -9, -2, 1, 3, SHELF); fill(12, 20, -9, -9, 1, 3, SHELF);                // despensa
+  fill(12, 17, -7, -5, 0, 0, 0);                                                      // abertura do piso para a escada do porão
+  for (const v of rg(-8, -4)) set(18, v, 1, v === -8 || v === -4 ? GLASS : 0);        // guarda-corpo da escada do porão
+  fill(12, 17, -8, -8, 1, 1, GLASS); fill(12, 17, -4, -4, 1, 1, GLASS);
+  // escada para o andar de cima: sobe para +u (u 3..7), largura v -7..-5
+  for (let i = 0; i < 5; i++) { const u = 3 + i; for (const v of rg(-7, -5)) { for (let y = 1; y < 1 + i; y++) set(u, v, y, MARBLE); set(u, v, 1 + i, MST(0)); } }
+  fill(3, 6, -7, -5, 5, 5, 0);
 
-  function wingDecor(s, au, v, y) {
-    const f = y < 5 ? 0 : 1, yy = y - 5 * f, near = au <= 18;
-    if (yy === 4 && mod(au, 4) === 2 && mod(v, 6) === 0) return LANTERN;
-    if (f === 0) {
-      if (s < 0) {
-        if (near) { if (abs(v) === 9 && yy <= 3) return SHELF; if (au === 15 && abs(v) <= 4 && yy === 1) return SLAB_W; if (au === 16 && abs(v) <= 4 && v % 2 === 0 && yy === 1) return s < 0 ? CH_W : CH_E; }           // biblioteca: mesa de leitura e poltronas
-        else {                                                                                                                      // cozinha
-          if (au === 25 && abs(v) === 8 && yy === 1) return FURN;
-          if (au === 25 && abs(v) === 7 && yy === 1) return BENCH;
-          if (au === 22 && abs(v) <= 3 && yy === 1) return DARK;
-        }
-      } else if (near) { if (au >= 14 && au <= 17 && abs(v) <= 1 && yy === 1) return SLAB_W;                                          // sala de jantar: mesa
-        if (au >= 14 && au <= 17 && abs(v) === 3 && yy === 1) return v < 0 ? CH_S : CH_N; }                                 // cadeiras voltadas para a mesa
-      else {                                                                                                                        // armaria
-        if (au === 26 && mod(v, 3) === 0 && abs(v) <= 6 && yy === 1) return v === 0 ? GOLD : IRON;
-        if (au === 26 && v === 0 && yy === 2) return LANTERN;
-      }
-    } else {
-      if (s < 0 && near && (au === 13 || au === 14) && abs(v) === 6 && yy === 1) return au === 13 ? WOOL_W : WOOL_R;               // quartos
-      if (s > 0 && !near && (au === 24 || au === 25) && abs(v) === 6 && yy === 1) return au === 24 ? WOOL_W : WOOL_R;
-      if (s > 0 && near && abs(v) === 9 && yy <= 3) return SHELF;                                                                   // escritório
-      if (s < 0 && !near && au === 26 && abs(v) <= 7 && yy <= 2) return SHELF;                                                      // galeria
-    }
-    return 0;
-  }
-  function wing(u, v, y) {
-    const au = abs(u), s = u < 0 ? -1 : 1;
-    const rr = hipRoof(au, v, y, 12, 28, -11, 11, 10, 3);
-    if (rr !== undefined) return rr;
-    if (au < 12 || au > 27 || abs(v) > 10 || y > 10) return undefined;
-    if (au === 27 || abs(v) === 10) return wallCell(au === 27 ? v : u, y, false);
-    if (au === 19 && y <= 9 && y !== 5) return MARBLE;
-    if (y === 0) return near18(au) ? DARK : MARBLE;
-    if (y === 5) return DARK;
-    if (y === 10) return MARBLE;
-    return wingDecor(s, au, v, y);
-  }
-  const near18 = (au) => au <= 18;
+  /* ============================ ANDAR DE CIMA (y 5..10) ============================ */
+  fill(-14, 22, -9, 16, 5, 5, W);                                // laje (balanço de 4 blocos sobre o terraço)
+  fill(3, 6, -7, -5, 5, 5, 0);
+  fill(-13, -3, 0, 15, 5, 5, PLANKS); fill(5, 21, 0, 15, 5, 5, PLANKS);
+  for (const u of rg(-14, 22)) for (const y of rg(6, 9)) { set(u, 16, y, GLASS); set(u, -9, y, W); }
+  for (const v of rg(-9, 16)) for (const y of rg(6, 9)) { set(-14, v, y, W); set(22, v, y, W); }
+  for (const u of [-14, -7, 0, 7, 14, 22]) for (const y of rg(6, 9)) set(u, 16, y, G);
+  for (const y of rg(1, 4)) for (const u of [-14, -7, 0, 7, 14, 22]) set(u, 16, y, G);   // pilares do balanço
+  for (const u of rg(-13, 21)) if (u % 3 !== 0) for (const y of rg(7, 8)) set(u, -9, y, GLASS);   // janelas altas dos fundos
+  for (const x of [-14, 22]) for (const v of [2, 3, 4, 5, 9, 10, 11, 12, 13]) for (const y of rg(7, 8)) set(x, v, y, GLASS);
+  fill(-15, 23, -10, 17, 10, 10, W);                             // laje de cobertura com beiral
+  for (const u of rg(-15, 23)) for (const v of [-10, 17]) set(u, v, 11, G);               // platibanda grafite
+  for (const v of rg(-10, 17)) for (const u of [-15, 23]) set(u, v, 11, G);
+  // divisórias: v=-1 (portas), u=-2 e u=4 (portas), arco do corredor
+  for (const u of rg(-14, 22)) for (const y of rg(6, 9)) set(u, -1, y, W);
+  for (const y of rg(6, 9)) for (const u of rg(-1, 3)) set(u, -1, y, 0);
+  for (const y of rg(8, 9)) for (const u of rg(-1, 3)) set(u, -1, y, W);
+  for (const v of rg(0, 15)) for (const y of rg(6, 9)) { set(-2, v, y, W); set(4, v, y, W); }
+  door(-2, 8, 6, 'x'); door(4, 8, 6, 'x'); for (const y of rg(8, 9)) { set(-2, 8, y, W); set(4, 8, y, W); }
+  // dormitório principal
+  fill(12, 13, 1, 1, 6, 6, WOOL_W); fill(12, 13, 2, 3, 6, 6, WOOL_R); fill(11, 14, 0, 0, 6, 7, WOOD);   // cama (travesseiros, manta) e cabeceira
+  set(10, 1, 6, WOOD); set(15, 1, 6, WOOD); set(10, 1, 7, LANTERN); set(15, 1, 7, LANTERN);
+  fill(21, 21, 4, 12, 6, 8, WOOD);                                // guarda-roupa embutido
+  fill(17, 19, 13, 13, 6, 6, WSLAB); set(18, 12, 6, CHAIR(3));    // escrivaninha na janela
+  set(5, 14, 6, SOFA(1)); set(5, 13, 6, SOFA(1));
+  set(6, 15, 6, ROSE);
+  for (const [u, v] of [[9, 4], [16, 4], [9, 11], [16, 11]]) set(u, v, 9, LANTERN);
+  // dormitório 2
+  fill(-9, -8, 1, 1, 6, 6, WOOL_W); fill(-9, -8, 2, 3, 6, 6, WOOL_Y); fill(-10, -7, 0, 0, 6, 7, WOOD);
+  set(-11, 1, 6, WOOD); set(-6, 1, 6, WOOD); set(-11, 1, 7, LANTERN); set(-6, 1, 7, LANTERN);
+  fill(-13, -13, 5, 11, 6, 8, WOOD);
+  fill(-9, -6, 14, 14, 6, 6, WSLAB); set(-8, 13, 6, CHAIR(3));
+  for (const [u, v] of [[-8, 5], [-8, 11]]) set(u, v, 9, LANTERN);
+  // biblioteca / lounge (fundos do andar de cima)
+  fill(-13, 2, -8, -8, 6, 8, SHELF); fill(11, 21, -8, -8, 6, 8, SHELF);
+  for (const u of [-11, -9, -7]) { set(u, -3, 6, SOFA(2)); }
+  fill(-11, -7, -5, -5, 6, 6, WSLAB);
+  set(-12, -5, 6, SOFA(1)); set(-6, -5, 6, SOFA(0));
+  for (const [u, v] of [[-10, -5], [0, -5], [14, -5], [18, -5]]) set(u, v, 9, LANTERN);
+  for (const v of rg(-8, -4)) set(2, v, 6, GLASS);               // guarda-corpo da escada
+  for (const u of rg(3, 7)) { set(u, -8, 6, GLASS); set(u, -4, 6, GLASS); }
+  // escada sobe até y=5: último degrau no nível do piso do andar de cima (u=7)
+  for (const v of rg(-7, -5)) { set(7, v, 5, MST(0)); set(7, v, 6, 0); set(7, v, 7, 0); for (let y = 1; y < 5; y++) set(7, v, y, MARBLE); }
+  for (const y of rg(7, 8)) set(-14, 0, y, W);
 
-  const TOW = [[-26, 14], [26, 14], [-26, -14], [26, -14]];
-  function tower(u, v, y) {
-    for (let i = 0; i < 4; i++) {
-      const cu = TOW[i][0], cv = TOW[i][1], du = u - cu, dv = v - cv, m = max(abs(du), abs(dv));
-      if (m > 3) continue;
-      if (y >= 19) {                                                            // telhado piramidal + pináculo
-        const ys = 20 + (3 - m);
-        if (y === ys || y === ys - 1) return TILE;
-        if (m === 0 && y >= 24 && y <= 25) return PILLAR;
-        if (m === 0 && y === 26) return LANTERN;
-        if (y > ys) return undefined;
-      }
-      if (y < 0) return undefined;
-      if (m === 3) return abs(du) === 3 && abs(dv) === 3 ? PILLAR : ((winRow(y) && (du === 0 || dv === 0)) ? VITRAL : MARBLE);
-      const side = cv > 0 ? 1 : -1;                                            // a porta fica na face voltada para a ala
-      if (y === 0) return MARBLE;
-      for (let f = 0; f < 3; f++) {                                            // lances de escada alternando o lado
-        const b = 5 * f, row = (f % 2 === 0 ? 2 : -2) * side;
-        if (dv === row && du >= -2 && du <= 2) {
-          const k = du + 3;
-          if (y >= b + 1 && y <= b + k) return y === b + k ? ST_E : MARBLE;
-          if (y === b + 5 && du <= 1) return 0;                                 // abertura da laje acima dos degraus
-        }
-      }
-      if (y === 5 || y === 10 || y === 15) return DARK;
-      if (du === 0 && dv === 0 && (y === 4 || y === 9 || y === 14 || y === 19)) return LANTERN;
-      return 0;
-    }
-    return undefined;
-  }
-
-  function portico(u, v, y) {
-    if (abs(u) > 12 || v < 14 || v > 19) return undefined;
-    if (y === 0 || y === 5 || y === 10) return MARBLE;
-    if (y === 6 && (v === 19 || abs(u) === 12)) return MARBLE;                  // balaustrada da sacada
-    if (v === 18 && y >= 1 && y <= 9 && abs(u) <= 10 && mod(u + 10, 4) === 0) return PILLAR;
-    if (v >= 18 && y >= 11 && y <= 14 && abs(u) <= 12 - 3 * (y - 10)) return MARBLE;   // frontão triangular
-    return y >= 1 && y <= 9 ? 0 : undefined;
-  }
-
-  function grounds(u, v, y) {
-    const au = abs(u);
-    if ((au === 32 || v === -25 || v === 27) && y >= 1 && y <= 5) {             // muro com pilares, lanternas e portão
-      if (v === 27 && au <= 2) return 0;
-      const w = au === 32 ? v + 25 : u + 32, post = (v === 27 && au === 3) || mod(w, 8) === 0;
-      if (y <= 2) return MARBLE;
-      if (post) return y <= 3 ? PILLAR : (y === 4 ? LANTERN : undefined);
-      return undefined;
-    }
-    if (y === 0 && v >= 20 && v <= 27 && au <= 2) return BRICK;                 // caminho do portão ao pórtico
-    for (const fu of [-8, 8]) {                                                  // fontes
-      const du = u - fu, dv = v - 23, m = max(abs(du), abs(dv));
-      if (m <= 2 && y >= 0) {
-        if (m === 2) return y <= 1 ? MARBLE : undefined;
-        if (du === 0 && dv === 0) return y <= 3 ? (y === 0 ? WATER : PILLAR) : (y === 4 ? LANTERN : undefined);
-        return y === 0 ? WATER : undefined;
-      }
-    }
-    if (v === 20 && au >= 4 && au <= 14 && y >= 1 && y <= 2) return LEAVES;     // sebes
-    if (y >= 1 && y <= 3 && au === 3 && (v === 22 || v === 26) && v !== 27) return y <= 2 ? PILLAR : LANTERN;   // postes de luz
-    return undefined;
-  }
-
-  function cell(u, v, y) {
-    if (u < U0 || u > U1 || v < V0 || v > V1 || y < YB || y > YT) return -1;
-    if (opening(u, v, y)) return 0;
-    let r;
-    if ((r = tower(u, v, y)) !== undefined) return r;
-    if ((r = wing(u, v, y)) !== undefined) return r;
-    if ((r = hall(u, v, y)) !== undefined) return r;
-    if ((r = portico(u, v, y)) !== undefined) return r;
-    if ((r = grounds(u, v, y)) !== undefined) return r;
-    return -1;
-  }
-
-  function blockAt(m, wx, wy, wz) { const [u, v] = toLocal(m, wx, wz); return cell(u, v, wy - m.gy); }
-  // escreve a estrutura no chunk (data = 16*H*16) cobrindo (x0..x0+15, z0..z0+15)
-  function stamp(data, x0, z0, list) {
-    for (const m of list) {
-      for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
-        const [u, v] = toLocal(m, x0 + lx, z0 + lz);
-        if (u < U0 || u > U1 || v < V0 || v > V1) continue;
-        for (let y = max(1, m.gy + YB); y <= min(H - 1, m.gy + YT); y++) {
-          const id = cell(u, v, y - m.gy);
-          if (id !== -1) data[(y * 16 + lz) * 16 + lx] = id;
-        }
-      }
-    }
-  }
-  return { near, adjust, inside, stamp, blockAt, reset, spawnMansion, toLocal, toWorld, cell, bounds: { U0, U1, V0, V1, YB, YT } };
+  /* ============================ EXTERIOR ============================ */
+  fill(-22, 22, 13, 22, 0, 0, PLANKS);                           // terraço coberto + deck
+  fill(-2, 3, 13, 29, 0, 0, G);                                  // garagem / acesso
+  fill(-30, -4, 14, 26, 0, 0, G);                                // estacionamento
+  for (const u of [-30, -4]) fill(u, u, 14, 26, 0, 0, W);
+  fill(-30, -4, 14, 14, 0, 0, W); fill(-30, -4, 26, 26, 0, 0, W);
+  for (const v of [16, 20, 24]) { fill(-28, -6, v, v, 0, 0, 98); }
+  // carro (decoração): corpo grafite com vidros
+  fill(-26, -22, 18, 19, 1, 1, G); fill(-25, -23, 18, 19, 2, 2, GLASS); fill(-26, -22, 18, 19, 3, 3, G);
+  // mobília do terraço: sofás, mesa e braseiro
+  for (const u of [10, 11, 12]) set(u, 20, 1, SOFA(3)); for (const u of [10, 11, 12]) set(u, 24, 1, SOFA(2)); set(9, 22, 1, SOFA(1));
+  fill(10, 12, 22, 22, 1, 1, WSLAB);
+  set(16, 22, 1, CAMP); for (const [u, v] of [[14, 22], [18, 22], [16, 20], [16, 24]]) set(u, v, 1, CHAIR((u > 16) ? 0 : (u < 16) ? 1 : (v > 22 ? 2 : 3)));
+  for (const u of [-18, -14, -10]) { set(u, 14, 1, LANTERN); }
+  // piscina (nos fundos): deck de madeira, borda de mármore, água até o nível do deck
+  fill(-18, 18, -24, -11, 0, 0, PLANKS);
+  fill(-11, 11, -21, -13, 0, 0, MARBLE);
+  fill(-10, 10, -20, -14, -3, -3, MARBLE); fill(-10, 10, -20, -14, -2, 0, WATER);
+  for (const u of [-16, -14, -12]) { fill(u, u, -23, -22, 1, 1, WSLAB); set(u, -21, 1, CHAIR(3)); }       // espreguiçadeiras
+  for (const u of [13, 15, 17]) { fill(u, u, -23, -22, 1, 1, WSLAB); set(u, -21, 1, CHAIR(3)); }
+  fill(-3, 3, -26, -26, 1, 2, SHELF);
+  // muro com pilares, painéis de madeira, lanternas e portão
+  const wallCell = (u, v, i) => {
+    const post = i % 8 === 0;
+    for (const y of rg(1, 3)) set(u, v, y, post ? G : (Math.floor(i / 4) % 2 ? WOOD : W));
+    if (post) set(u, v, 4, LANTERN);
+  };
+  for (let u = -33; u <= 33; u++) { if (u >= 0 && u <= 1) continue; wallCell(u, 29, u + 33); wallCell(u, -27, u + 33); }
+  for (let v = -26; v <= 28; v++) { wallCell(-33, v, v + 33); wallCell(33, v, v + 33); }
+  for (const y of rg(1, 4)) { set(-1, 29, y, G); set(2, 29, y, G); }
+  set(-1, 29, 5, LANTERN); set(2, 29, 5, LANTERN);
+  door(0, 29, 1, 'z'); door(1, 29, 1, 'z');                       // portão
+  // jardim: árvores, sebes e canteiros
+  for (const [u, v, h] of [[-29, 20, 4], [27, 24, 5], [-29, -18, 5], [28, -20, 4], [31, 2, 5], [-31, 4, 4], [24, 14, 4]]) tree(u, v, h);
+  for (const u of rg(5, 30)) if (u % 2 === 0) { set(u, 27, 1, LEAVES); set(u, 27, 2, LEAVES); }
+  for (const u of rg(-30, -6)) if (u % 2 === 0) { set(u, 27, 1, LEAVES); }
+  for (const [u, v] of [[6, 16], [8, 16], [10, 16], [22, 18], [24, 16], [26, 18]]) set(u, v, 1, [ROSE, DAND][(u + v) % 2]);
+  for (const v of rg(14, 27)) if (v % 4 === 1) { set(-3, v, 1, COLUMN); set(-3, v, 2, LANTERN); set(4, v, 1, COLUMN); set(4, v, 2, LANTERN); }
+  return M;
 }
-if (typeof module !== 'undefined') module.exports = mansionModule;
+
+function decode(M) {
+  const out = [];
+  for (const [k, id] of M) {
+    const y = (k % 64) - 16, t = (k - (k % 64)) / 64, v = (t % 128) - 64, u = (t - (t % 128)) / 128 - 64;
+    out.push([u, v, y, id]);
+  }
+  return out;
+}
+module.exports = { build, decode, bounds };

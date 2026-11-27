@@ -370,10 +370,33 @@ const TILE_FN = [
     const blue = ((x < 30) === (y < 30)), c = blue ? [52, 92, 176] : [150, 38, 56];
     const lx = (x % 32), ly = (y % 32), g = 0.88 + 0.2 * (1 - Math.hypot(lx - 16, ly - 16) / 22) + (H2(x >> 2, y >> 2, 199) - 0.5) * 0.08;
     return [c[0] * g, c[1] * g, c[2] * g, 255, 0.3 + g * 0.2];
+  },
+  (x, y) => { // 47 porta (metade de baixo): mogno com dois painéis em relevo e maçaneta dourada
+    const p = planksFn(x, y), edge = x < 4 || x > 59 || y < 2;
+    const pan = (x > 9 && x < 54 && y > 8 && y < 58), inner = (x > 15 && x < 48 && y > 14 && y < 52);
+    let k = 0.46; if (edge) k = 0.36; else if (pan && !inner) k = 0.3; else if (inner) k = 0.54;
+    if (x > 44 && x < 51 && y > 2 && y < 9) return [214, 168, 52, 255, 0.95];
+    return [p[0] * k + 8, p[1] * k * 0.78 + 3, p[2] * k * 0.7, 255, 0.35 + (inner ? 0.35 : pan ? 0.0 : 0.5)];
+  },
+  (x, y) => { // 48 porta (metade de cima): moldura de mogno com vidro
+    const p = planksFn(x, y), frame = x < 8 || x > 55 || y < 4 || y > 40;
+    if (!frame) {
+      const sh = 0.9 + 0.2 * Math.max(0, 1 - Math.abs((x + y * 0.6) % 40 - 20) / 6);
+      return [150 * sh, 200 * sh, 224 * sh, 255, 0.2];
+    }
+    return [p[0] * 0.44 + 8, p[1] * 0.34 + 3, p[2] * 0.3, 255, 0.5];
+  },
+  (x, y) => { // 49 concreto branco liso: juntas finas de forma e poros
+    const d = det(x, y, 210) * 7, j = (x % 32 < 1 || y % 32 < 1) ? -22 : 0, pore = H2(x, y, 211) > 0.996 ? -34 : 0;
+    const k = 238 + d + j + pore; return [k, k, k - 2, 255, 0.5 + (j ? -0.3 : 0) + det(x, y, 212) * 0.3];
+  },
+  (x, y) => { // 50 concreto grafite
+    const d = det(x, y, 213) * 9, j = (x % 32 < 1 || y % 32 < 1) ? -16 : 0, pore = H2(x, y, 214) > 0.996 ? -22 : 0;
+    const k = 66 + d + j + pore; return [k, k + 1, k + 4, 255, 0.5 + (j ? -0.3 : 0) + det(x, y, 215) * 0.3];
   }
 ];
 const NSTR_DEFAULT = 4.0;
-const NSTR = { 0: 4.0, 1: 4.0, 2: 5.0, 3: 6.0, 4: 2.5, 5: 6.0, 6: 4.0, 7: 5.0, 8: 4.5, 9: 7.0, 10: 0, 11: 0, 12: 1.5, 13: 1.5, 14: 1.5, 15: 1.5, 16: 5.0, 17: 5.0, 18: 4.0, 19: 4.5, 20: 4.5, 21: 5.0, 22: 7.0, 27: 3.0, 29: 2.0, 30: 2.0, 31: 2.0, 32: 3.0, 33: 1.0, 37: 3.0, 38: 3.5, 39: 4.0, 40: 5.0, 41: 2.5, 42: 3.0, 43: 3.0, 44: 4.0, 45: 4.5, 46: 3.0 };
+const NSTR = { 0: 4.0, 1: 4.0, 2: 5.0, 3: 6.0, 4: 2.5, 5: 6.0, 6: 4.0, 7: 5.0, 8: 4.5, 9: 7.0, 10: 0, 11: 0, 12: 1.5, 13: 1.5, 14: 1.5, 15: 1.5, 16: 5.0, 17: 5.0, 18: 4.0, 19: 4.5, 20: 4.5, 21: 5.0, 22: 7.0, 27: 3.0, 29: 2.0, 30: 2.0, 31: 2.0, 32: 3.0, 33: 1.0, 37: 3.0, 38: 3.5, 47: 3.5, 48: 2.5, 49: 2.0, 50: 2.0, 39: 4.0, 40: 5.0, 41: 2.5, 42: 3.0, 43: 3.0, 44: 4.0, 45: 4.5, 46: 3.0 };
 const tilePixels = [], tileNormals = [];
 TILE_FN.forEach((fn, ti) => {
   const hi = new Float32Array(T * T), ci = new Float32Array(T * T * 4);

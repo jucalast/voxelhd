@@ -355,7 +355,7 @@ function frame(now) {
         ignite = null; held = -1; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a';
       }
     } else { brk = null; ignite = null; brkEl.style.display = 'none'; }
-    if (held === 2 && selItem() !== 129 && selItem() !== 130) { holdT -= dt; if (holdT <= 0) { placeBlock(); holdT = 0.2; } }
+    if (held === 2 && selItem() !== 129 && selItem() !== 130 && !(target && isDoor(getBlock(target.x, target.y, target.z)))) { holdT -= dt; if (holdT <= 0) { placeBlock(); holdT = 0.2; } }
   } else { target = null; }
   if (target) {
     gl.useProgram(progLine);

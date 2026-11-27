@@ -185,7 +185,7 @@ const newMemWorld = () => ({
   player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: []
 });
 // mundos que acompanham o jogo (worlds/*.json, gerados por tools/): importados UMA vez para o banco (IndexedDB)
-const BUNDLED_WORLDS = ['mansao'];
+const BUNDLED_WORLDS = ['mansao-moderna'];
 async function importBundledWorlds() {
   let first = null;
   for (const name of BUNDLED_WORLDS) {

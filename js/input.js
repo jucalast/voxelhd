@@ -92,6 +92,7 @@ function mineBlock(x, y, z) {
   const b = getBlock(x, y, z); if (b <= 0 || b === 10) return;
   const tool = selTool(), toolId = selItem();
   setBlock(x, y, z, 0); sndBreak(b);
+  if (isDoor(b)) { const oy = b >= 94 ? y - 1 : y + 1; if (isDoor(getBlock(x, oy, z))) setBlock(x, oy, z, 0); }   // a porta some inteira (1 item)
   if (!creative) {
     const d = dropOf(b, tool);
     if (d) spawnDrop(d[0], d[1], x + 0.5, y + 0.5, z + 0.5);   // o item cai no chão e é coletado ao chegar perto
@@ -100,9 +101,29 @@ function mineBlock(x, y, z) {
     if (tool && (HARD[b] || 0) > 0 && invDamage(sel, 1)) { toast(NAMES[toolId] + ' quebrou!'); puff(500, 0.25, 0.7, 0.8); }
   }
 }
+// abre/fecha a porta clicada (e a outra metade)
+function toggleDoor(x, y, z) {
+  const b = getBlock(x, y, z); if (!isDoor(b)) return false;
+  const oy = b >= 94 ? y - 1 : y + 1, ob = getBlock(x, oy, z);
+  setBlock(x, y, z, doorToggled(b));
+  if (isDoor(ob)) setBlock(x, oy, z, doorToggled(ob));
+  puff(b < 94 && (b - DOOR0) < 2 ? 420 : 380, 0.12, 0.5, 0.8);
+  return true;
+}
+function placeDoor() {
+  const { px: x, py: y, pz: z } = target;
+  const free = (yy) => { const q = getBlock(x, yy, z); return q === 0 || isPlant(q); };
+  if (!free(y) || !free(y + 1) || solid(getBlock(x, y - 1, z)) === false) return;
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), xWall = Math.abs(fx) > Math.abs(fz);   // olhando em x => parede com normal x
+  const k = xWall ? 2 : 0;
+  setBlock(x, y, z, DOOR0 + k); setBlock(x, y + 1, z, 94 + k); sndPlace(7);
+  if (!creative) invTakeSlot(sel, 1);
+}
 function placeBlock(dir) {
   if (useBucket(dir || cam.f)) return;
   if (!target) return;
+  if (toggleDoor(target.x, target.y, target.z)) return;
+  if (selItem() === 131) { placeDoor(); return; }
   let id = selItem();
   if (id === undefined || id >= 100) return;
   const { px: x, py: y, pz: z } = target, b = getBlock(x, y, z);

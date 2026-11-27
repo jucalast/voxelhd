@@ -15,7 +15,9 @@ const NAMES = {
   115: 'Machado de ferro', 116: 'Pá de madeira', 117: 'Pá de pedra', 118: 'Pá de ferro', 119: 'Picareta de diamante',
   120: 'Chave dourada', 121: 'Taça de ouro', 122: 'Coroa real',
   123: 'Espada de madeira', 124: 'Espada de pedra', 125: 'Espada de ferro', 126: 'Espada de diamante',
-  127: 'Bússola', 128: 'Relógio', 129: 'Balde', 130: 'Balde com água'
+  127: 'Bússola', 128: 'Relógio', 129: 'Balde', 130: 'Balde com água', 131: 'Porta',
+  90: 'Porta', 91: 'Porta', 92: 'Porta', 93: 'Porta', 94: 'Porta', 95: 'Porta', 96: 'Porta', 97: 'Porta',
+  98: 'Concreto branco', 99: 'Concreto grafite'
 };
 // lajes e escadas (ids 42..89): nomes e propriedades herdados do material
 const PART_LABEL = ['tábuas', 'pedregulho', 'tijolos de pedra', 'mármore', 'mogno', 'tijolos', 'ardósia', 'arenito'];
@@ -31,14 +33,16 @@ const TOOL_SPEED = [1, 2.5, 4, 6.5, 10];
 const HARD = {
   1: .7, 2: .6, 3: 5, 4: .5, 5: 2.2, 6: .25, 7: 1.6, 8: 4, 9: .5, 11: 0, 12: 0, 13: 0, 14: 0, 15: .6, 16: 4, 17: 1.5, 18: 1.8, 19: 5,
   20: 5, 21: 6, 22: 6, 23: 7, 24: 1.2, 25: 4.5, 26: .8, 27: .8, 28: .8, 29: .6, 30: .3, 31: .3, 32: .5,
-  33: 3, 34: 3, 35: 2.5, 36: .4, 37: 6, 38: 6, 39: 7, 40: 2, 41: .6
+  33: 3, 34: 3, 35: 2.5, 36: .4, 37: 6, 38: 6, 39: 7, 40: 2, 41: .6, 98: 3, 99: 3,
+  90: 1.5, 91: 1.5, 92: 1.5, 93: 1.5, 94: 1.5, 95: 1.5, 96: 1.5, 97: 1.5
 };
 const BEST_TOOL = {
   1: 'shovel', 2: 'shovel', 4: 'shovel', 15: 'shovel', 5: 'axe', 7: 'axe', 17: 'axe', 18: 'axe', 31: 'shovel', 32: 'axe',
   3: 'pick', 8: 'pick', 16: 'pick', 19: 'pick', 20: 'pick', 21: 'pick', 22: 'pick', 23: 'pick', 24: 'pick', 25: 'pick',
-  33: 'pick', 34: 'pick', 35: 'pick', 37: 'pick', 38: 'pick', 39: 'pick', 40: 'axe'
+  33: 'pick', 34: 'pick', 35: 'pick', 37: 'pick', 38: 'pick', 39: 'pick', 40: 'axe', 98: 'pick', 99: 'pick',
+  90: 'axe', 91: 'axe', 92: 'axe', 93: 'axe', 94: 'axe', 95: 'axe', 96: 'axe', 97: 'axe'
 };
-const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1, 33: 1, 34: 1, 35: 1, 37: 3, 38: 2, 39: 3 };
+const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1, 33: 1, 34: 1, 35: 1, 37: 3, 38: 2, 39: 3, 98: 1, 99: 1 };
 for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) {   // dureza/ferramenta/nível iguais aos do material
   const id = PART0 + m * 6 + k, mat = PART_MATS[m];
   HARD[id] = (HARD[mat] || 1) * 0.75; if (BEST_TOOL[mat]) BEST_TOOL[id] = BEST_TOOL[mat]; if (MINTIER[mat]) MINTIER[id] = MINTIER[mat];
@@ -46,6 +50,7 @@ for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) {   // du
 function dropOf(id, tool) {
   const tier = tool && tool.k === 'pick' ? tool.t : 0;
   if ((MINTIER[id] || 0) > tier) return null;
+  if (isDoor(id)) return [131, 1];
   if (isPart(id)) return [PART_CANON(id), 1];
   switch (id) {
     case 1: return [2, 1];
@@ -106,7 +111,10 @@ const RECIPES = [
   { out: [125, 1], need: { 102: 2, 100: 1 }, st: 18 }, { out: [126, 1], need: { 104: 2, 100: 1 }, st: 18 },
   { out: [127, 1], need: { 102: 4, 103: 1 }, st: 18, name: 'Bússola (direção, coordenadas e origem)' },
   { out: [128, 1], need: { 103: 4, 101: 1 }, st: 18, name: 'Relógio (mostra a hora)' },
-  { out: [129, 1], need: { 102: 3 }, st: 18, name: 'Balde (pega e solta água)' }
+  { out: [129, 1], need: { 102: 3 }, st: 18, name: 'Balde (pega e solta água)' },
+  { out: [131, 2], need: { 7: 6 }, st: 18, name: 'Portas (clique para abrir)' },
+  { out: [98, 4], need: { 8: 2, 4: 2 }, st: 18, name: 'Concreto branco' },
+  { out: [99, 4], need: { 98: 4, 101: 1 }, st: 18, name: 'Concreto grafite' }
 ];
 for (let m = 0; m < PART_MATS.length; m++) {                       // receitas: 3 blocos -> 6 lajes · 6 blocos -> 4 escadas
   const base = PART0 + m * 6, mat = PART_MATS[m];
@@ -127,7 +135,7 @@ function iconOf(id) {
   const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
   if (id < 100) {
     x.putImageData(new ImageData(new Uint8ClampedArray(tilePixels[BLK[id][2]]), TS, TS), 0, 0);
-    if (isPart(id)) { x.clearRect(0, 0, 32, 16); if ((id - PART0) % 6 >= 2) x.clearRect(0, 0, 16, 32); }   // laje = metade de baixo · escada = degrau
+    if (isPart(id) && id <= STAIR1) { x.clearRect(0, 0, 32, 16); if ((id - PART0) % 6 >= 2) x.clearRect(0, 0, 16, 32); }   // laje = metade de baixo · escada = degrau
   } else {
     const s = document.createElement('canvas'); s.width = s.height = 16; const g = s.getContext('2d');
     const P = (pts, col) => { g.fillStyle = col; for (const [px, py] of pts) g.fillRect(px, py, 1, 1); };
@@ -164,6 +172,9 @@ function iconOf(id) {
       g.fillStyle = '#b4b8c4'; g.beginPath(); g.moveTo(3.5, 5); g.lineTo(12.5, 5); g.lineTo(11, 13.5); g.lineTo(5, 13.5); g.closePath(); g.fill();
       g.fillStyle = '#868a98'; g.fillRect(3, 5, 10, 1); P(line(4, 3, 8, 1), '#868a98'); P(line(8, 1, 12, 3), '#868a98');
       if (id === 130) { g.fillStyle = '#3c78e0'; g.fillRect(4, 6, 8, 2); g.fillStyle = '#7ab0ff'; g.fillRect(5, 6, 3, 1); } else { g.fillStyle = '#4a4e5c'; g.fillRect(4, 6, 8, 2); }
+    }
+    else if (id === 131) {                                                 // porta
+      g.fillStyle = '#5a3a20'; g.fillRect(4, 1, 8, 14); g.fillStyle = '#7a5230'; g.fillRect(5, 2, 6, 5); g.fillRect(5, 8, 6, 6); g.fillStyle = '#9ad0e8'; g.fillRect(6, 3, 4, 3); P([[10, 9], [10, 10]], '#e0b030');
     }
     else if (id === 106) { handle(3, 13, 11, 5); handle(6, 12, 13, 8); P([[11, 4], [12, 3], [12, 5], [13, 4]], '#ff9922'); P([[11, 5], [12, 4]], '#fff088'); }
     else if (TOOL[id]) {

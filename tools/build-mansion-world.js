@@ -1,5 +1,5 @@
 'use strict';
-/* tools/build-mansion-world.js — monta o mundo "A Mansão" e grava em worlds/mansao.json.
+/* tools/build-mansion-world.js — monta o mundo "Mansão Moderna" e grava em worlds/mansao-moderna.json.
    O jogo NÃO contém o gerador da mansão: o mundo é um save comum (seed + edições de blocos) que o jogo importa no IndexedDB
    na primeira abertura (ver importBundledWorlds em js/storage.js). Uso:  node tools/build-mansion-world.js [seed] */
 const fs = require('fs');
@@ -28,7 +28,7 @@ function groundY(x, z) {
 }
 
 // gerador da mansão (coordenadas locais u,v,y; sem rotação: frente = +z)
-const MG = require('./mansion-gen.js')({ hash: () => 0, heightAt: () => 0, SEA, H });
+const MG = require('./mansion-gen.js');
 const { U0, U1, V0, V1, YB, YT } = MG.bounds;
 const MARGIN = 9;
 
@@ -72,9 +72,10 @@ for (let u = U0 - MARGIN; u <= U1 + MARGIN; u++) for (let v = V0 - MARGIN; v <= 
   if (th !== g0) { d[idx(x, th, z)] = th > g0 || surf === 0 ? 1 : (surf === 31 ? 31 : 1); }
   for (let y = th + 1; y < Math.min(H, Math.max(g0, th) + 16); y++) d[idx(x, y, z)] = 0;       // limpa colinas, troncos e folhas
 }
-for (let u = U0; u <= U1; u++) for (let v = V0; v <= V1; v++) {
-  const x = mx + u, z = mz + v, d = fc(x >> 4, z >> 4);
-  for (let y = Math.max(1, gy + YB); y <= Math.min(H - 1, gy + YT); y++) { const id = MG.cell(u, v, y - gy); if (id !== -1) d[idx(x, y, z)] = id; }
+for (const [u, v, y, id] of MG.decode(MG.build())) {
+  const x = mx + u, z = mz + v, Y = gy + y;
+  if (Y < 1 || Y >= H) continue;
+  fc(x >> 4, z >> 4)[idx(x, Y, z)] = id;
 }
 
 // 3) edições = diferença para o terreno gerado
@@ -86,17 +87,17 @@ for (const [k, d] of fin) {
 }
 
 // 4) jogador diante do portão e kit inicial
-const px = mx + 0.5, pz = mz + V1 + 7.5, py = groundY(px | 0, pz | 0) + 1.01;
+const px = mx + 0.5, pz = mz + V1 + 5.5, py = targetH(0, V1 + 5, groundY(mx, pz | 0)) + 1.01;
 const slots = new Array(36).fill(null);
-const kit = [[125, 1, 180], [112, 1, 180], [115, 1, 180], [127, 1], [128, 1], [129, 1], [62, 32], [60, 32], [29, 16],
-  [33, 64], [34, 32], [36, 32], [41, 16], [40, 64], [68, 16], [66, 32], [37, 4], [38, 4], [39, 2], [121, 1], [122, 1], [120, 1]];
+const kit = [[125, 1, 180], [112, 1, 180], [115, 1, 180], [127, 1], [128, 1], [129, 1], [131, 8], [29, 16], [62, 32],
+  [98, 64], [99, 64], [33, 64], [34, 32], [36, 32], [41, 16], [40, 64], [68, 16], [66, 32], [80, 16], [9, 64], [37, 4], [38, 4], [39, 2], [121, 1], [122, 1], [120, 1]];
 kit.forEach((s, i) => { slots[i] = s; });
 const world = {
-  id: 'w_mansao', name: 'A Mansão', seed: SEED, createdAt: 1767225600000, updatedAt: 1767225600000, v: 2, bundled: true,
+  id: 'w_mansao_moderna', name: 'Mansão Moderna', seed: SEED, createdAt: 1767225600000, updatedAt: 1767225600000, v: 2, bundled: true,
   player: { x: px, y: py, z: pz, yaw: 0, pitch: -0.05, fly: false },
   inv: { v: 3, slots }, sel: 0, creative: false, timeA: 1.3, weatherMode: 0, edits
 };
 fs.mkdirSync(path.join(root, 'worlds'), { recursive: true });
-const file = path.join(root, 'worlds', 'mansao.json');
+const file = path.join(root, 'worlds', 'mansao-moderna.json');
 fs.writeFileSync(file, JSON.stringify(world));
 console.log('edições:', nEd, 'em', edits.length, 'chunks ·', (fs.statSync(file).size / 1024).toFixed(0), 'KB →', path.relative(root, file));

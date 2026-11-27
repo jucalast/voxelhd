@@ -14,10 +14,15 @@ function workerMain() {
     30: [33, 33, 33], 31: [34, 34, 34], 32: [36, 36, 35],
     33: [37, 37, 37], 34: [38, 38, 39], 35: [40, 40, 40], 36: [41, 41, 41], 37: [42, 42, 42], 38: [43, 43, 43], 39: [44, 44, 44], 40: [45, 45, 45], 41: [46, 46, 46]   // mansão
   };
-  const PART_MATS = [7, 8, 25, 33, 40, 16, 35, 24], PART0 = 42, PART1 = PART0 + PART_MATS.length * 6 - 1;   // duplicado de config.js
+  const PART_MATS = [7, 8, 25, 33, 40, 16, 35, 24], PART0 = 42, DOOR0 = 90, PART1 = 97;   // duplicado de config.js (42..89 lajes/escadas, 90..97 portas)
+  BLK[98] = [49, 49, 49]; BLK[99] = [50, 50, 50];
+  for (let i = 90; i < 94; i++) BLK[i] = [45, 45, 47];
+  for (let i = 94; i < 98; i++) BLK[i] = [45, 45, 48];
+  const DOOR_BOX = [[0, 0, 0, 1, 1, .19], [0, 0, .81, 1, 1, 1], [0, 0, 0, .19, 1, 1], [.81, 0, 0, 1, 1, 1]];
   for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) BLK[PART0 + m * 6 + k] = BLK[PART_MATS[m]];
   const STAIR_UP = [[.5, .5, 0, 1, 1, 1], [0, .5, 0, .5, 1, 1], [0, .5, .5, 1, 1, 1], [0, .5, 0, 1, 1, .5]];
   function partBoxes(id) {
+    if (id >= DOOR0) return [DOOR_BOX[(id - DOOR0) & 3]];
     const k = (id - PART0) % 6;
     if (k === 0) return [[0, 0, 0, 1, .5, 1]];
     if (k === 1) return [[0, .5, 0, 1, 1, 1]];
@@ -302,7 +307,7 @@ function workerMain() {
     for (let y = y0; y < y0 + 16; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
       const id = pad[(y * PW + z + 1) * PW + x + 1];
       if (id < PART0 || id > PART1) continue;
-      const boxes = partBoxes(id), k = (id - PART0) % 6, bl = BLK[id];
+      const boxes = partBoxes(id), k = id >= DOOR0 ? 0 : (id - PART0) % 6, bl = BLK[id];
       for (let bi = 0; bi < boxes.length; bi++) {
         const bx = boxes[bi];
         for (let d = 0; d < 3; d++) for (let si = 0; si < 2; si++) {

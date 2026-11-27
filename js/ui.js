@@ -272,7 +272,7 @@ function buildCreative() {
   col.append(inp);
   const grid = el('div', 'rgrid pal'); col.append(grid);
   col.append(el('p', 'hint', 'Clique: pilha cheia · Botão direito: 1 unidade · Arraste para a mochila.'));
-  const all = [...Object.keys(BLK).map(Number).filter((id) => id !== 10 && !(isPart(id) && (id - PART0) % 6 !== 0 && (id - PART0) % 6 !== 2)), ...Object.keys(NAMES).map(Number).filter((id) => id >= 100)];
+  const all = [...Object.keys(BLK).map(Number).filter((id) => id !== 10 && !(isPart(id) && (isDoor(id) || ((id - PART0) % 6 !== 0 && (id - PART0) % 6 !== 2)))), ...Object.keys(NAMES).map(Number).filter((id) => id >= 100)];
   const fill = () => {
     grid.innerHTML = '';
     const q = norm(searchQ);
