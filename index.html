@@ -2151,7 +2151,7 @@ void main(){
        --------------------------------------------------------------------- */
     const P = { x: 8.5, y: 90, z: 8.5, vx: 0, vy: 0, vz: 0, yaw: 0.6, pitch: -0.1, ground: false, fly: false };
     const EYE = 1.62, HALF = 0.3, HGT = 1.8;
-    let ready = false, locked = false, touchMode = ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    let ready = false, locked = false, touchMode = !!(window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches);
     if (touchMode) document.body.classList.add('touch');
     const keys = {};
     let joyX = 0, joyY = 0, tJump = false;
@@ -2311,12 +2311,14 @@ void main(){
     async function saveCurrentWorld(showToast) {
       if (!currentWorld || !ready || saveLock) return;
       saveLock = true;
-      const snap = snapshotWorld();
-      await dbPut(snap);
-      try { localStorage.setItem('voxelhd_last', currentWorld.id); } catch {}
-      dirtySave = false; saveLock = false;
-      if (showToast) toast('Mundo salvo!');
-      renderWorlds();
+      try {
+        const snap = snapshotWorld();
+        await dbPut(snap);
+        try { localStorage.setItem('voxelhd_last', currentWorld.id); } catch {}
+        dirtySave = false;
+        if (showToast) toast('Mundo salvo!');
+        if (showToast || menu.style.display !== 'none') renderWorlds();
+      } finally { saveLock = false; }
     }
     function loadWorld(w) {
       for (const ch of chunks.values()) freeSections(ch);
@@ -2423,15 +2425,21 @@ void main(){
       if (isTouch) {
         touchMode = true; document.body.classList.add('touch', 'playing');
         locked = true; menu.style.display = 'none';
-      } else if (canvas.requestPointerLock) {
-        canvas.requestPointerLock();
+      } else {
+        touchMode = false; document.body.classList.remove('touch', 'playing');
+        if (canvas.requestPointerLock) {
+          try { Promise.resolve(canvas.requestPointerLock()).catch(() => {}); } catch {}
+        }
       }
     }
-    menu.addEventListener('click', (e) => { startPlay(touchMode || e.pointerType === 'touch'); });
+    menu.addEventListener('click', (e) => {
+      const isT = e.pointerType === 'touch' || (e.pointerType !== 'mouse' && touchMode);
+      startPlay(isT);
+    });
     document.addEventListener('pointerlockchange', () => {
       locked = document.pointerLockElement === canvas;
       if (!uiOpen && !touchMode) menu.style.display = locked ? 'none' : 'flex';
-      if (!locked) { for (const k in keys) keys[k] = false; held = -1; brk = null; ignite = null; saveCurrentWorld(false); }
+      if (!locked) { for (const k in keys) keys[k] = false; held = -1; brk = null; ignite = null; if (ready) saveCurrentWorld(false); }
     });
     let fovCur = 72;
     document.addEventListener('mousemove', (e) => {
