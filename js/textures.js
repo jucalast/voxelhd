@@ -109,6 +109,21 @@ const wool = (col, seed) => (x, y) => {
   const wv = (((x >> 1) + (y >> 1)) & 1) ? 7 : -7, d = det(x, y, seed) * 24, f = (H2(x, y, seed + 1) - 0.5) * 16;
   return [col[0] + wv + d + f, col[1] + wv + d + f, col[2] + wv + d + f, 255, 0.5 + wv / 30 + f / 60];
 };
+const marbleFn = (x, y) => {                      // mármore branco com veios cinza e juntas de laje
+  const v = Math.abs(nz(x, y, 200, 24) - 0.5), v2 = Math.abs(nz(x + 40, y + 12, 201, 12) - 0.5), d = det(x, y, 202) * 8;
+  let k = 236 + d; const vein = v < 0.035 ? 1 - v / 0.035 : 0, vein2 = v2 < 0.02 ? 0.6 * (1 - v2 / 0.02) : 0;
+  k -= (vein + vein2) * 46;
+  if (x % 32 < 1 || y % 32 < 1) k -= 34;
+  return [k, k + 1, k + 4, 255, 0.55 - (vein + vein2) * 0.3 + (x % 32 < 1 || y % 32 < 1 ? -0.35 : 0)];
+};
+const metalBlock = (base, hi, lo, seed) => (x, y) => {     // bloco metálico com chanfro e brilho diagonal
+  const b = Math.min(x, y, 63 - x, 63 - y), d = det(x, y, seed) * 14;
+  let c = base, h = 0.6 + det(x, y, seed + 1) * 0.3;
+  if (b < 3) { c = (x + y < 64) ? hi : lo; h = 0.9; }
+  else if (b < 5) { c = lo; h = 0.2; }
+  const shine = Math.abs(((x + y) % 40) - 10) < 3 ? 18 : 0;
+  return [c[0] + d + shine, c[1] + d + shine, c[2] + d * 0.6 + shine, 255, h];
+};
 const TILE_FN = [
   grassTop, // 0
   (x, y) => { // 1 lateral grama
@@ -313,10 +328,54 @@ const TILE_FN = [
     if (e > 27) return [38, 96, 34, 255, 0.35];
     const ring = 0.5 + 0.5 * Math.cos(Math.hypot(dx, dy) * 0.5);
     return [60 + ring * 24 + d, 128 + ring * 22 + d, 52 + d, 255, 0.4 + ring * 0.5];
+  },
+  marbleFn,                                                          // 37 mármore
+  (x, y) => { // 38 capitel da coluna (topo/base): mármore com anel entalhado
+    const m = marbleFn(x, y), e = Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5));
+    if (e > 28) return [m[0] * 0.8, m[1] * 0.8, m[2] * 0.82, 255, 0.85];
+    if (e > 20 && e < 23) return [m[0] * 0.84, m[1] * 0.84, m[2] * 0.86, 255, 0.2];
+    return m;
+  },
+  (x, y) => { // 39 coluna (lateral): caneluras verticais
+    const m = marbleFn(x, y), f = Math.abs((x % 16) - 7.5) / 8, k = 0.86 + (1 - f) * 0.16;
+    return [m[0] * k, m[1] * k, m[2] * k, 255, 0.25 + (1 - f) * 0.75];
+  },
+  (x, y) => { // 40 telha de ardósia azul: fileiras escamadas
+    const row = y >> 4, off = (row & 1) * 8, bx = (x + off) & 15, by = y & 15;
+    const sc = Math.hypot(bx - 7.5, by - 4) / 11, edge = by > 12 || bx < 1;
+    const cv = H2((x + off) >> 4, row, 190), v = (det(x, y, 191) * 22) + (cv - 0.5) * 22;
+    if (edge) return [30 + v * 0.3, 34 + v * 0.3, 46 + v * 0.3, 255, 0.05];
+    return [64 + v, 82 + v, 112 + v * 1.1, 255, 0.35 + (1 - Math.min(1, sc)) * 0.5];
+  },
+  (x, y) => { // 41 carpete: vinho com barra dourada e losangos
+    const e = Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5)), d = det(x, y, 192) * 12 + (H2(x, y, 193) - 0.5) * 12;
+    if (e > 28) return [96 + d, 20 + d * 0.5, 30 + d * 0.5, 255, 0.4];
+    if (e > 24 && e <= 27) return [212 + d, 170 + d, 64 + d * 0.4, 255, 0.78];
+    const dia = (Math.abs(((x + 8) % 16) - 8) + Math.abs(((y + 8) % 16) - 8)) < 5;
+    if (dia) return [196 + d, 150 + d, 56 + d * 0.4, 255, 0.7];
+    return [150 + d, 28 + d * 0.5, 40 + d * 0.5, 255, 0.45 + (H2(x >> 1, y >> 1, 194) - 0.5) * 0.15];
+  },
+  metalBlock([252, 208, 60], [255, 244, 160], [158, 112, 20], 195),    // 42 bloco de ouro
+  metalBlock([214, 218, 226], [250, 252, 255], [112, 118, 132], 196),  // 43 bloco de ferro
+  (x, y) => { // 44 bloco de diamante: facetas triangulares
+    const m = metalBlock([86, 226, 224], [200, 255, 252], [30, 140, 150], 197)(x, y);
+    const f = ((x + y) % 21 < 2 || (x - y + 64) % 21 < 2) ? 26 : 0;
+    return [m[0] + f, m[1] + f, m[2] + f, 255, m[4]];
+  },
+  (x, y) => { // 45 madeira escura (mogno) em tábuas
+    const p = planksFn(x, y);
+    return [p[0] * 0.5 + 6, p[1] * 0.38 + 2, p[2] * 0.34, 255, p[4]];
+  },
+  (x, y) => { // 46 vitral: gomos coloridos com chumbo escuro
+    const cx = x >> 4, cy = y >> 4, lx = x & 15, ly = y & 15;
+    if (lx < 1 || ly < 1 || x < 2 || y < 2 || x > 61 || y > 61) return [36, 34, 40, 255, 0.05];
+    const pal = [[196, 46, 52], [52, 96, 200], [60, 170, 90], [236, 184, 52], [150, 70, 180], [60, 190, 200]];
+    const c = pal[Math.floor(H2(cx, cy, 198) * pal.length)], r = Math.hypot(lx - 7.5, ly - 7.5) / 10, g = 1.12 - r * 0.45 + (H2(x, y, 199) - 0.5) * 0.1;
+    return [c[0] * g, c[1] * g, c[2] * g, 255, 0.3 + (1 - r) * 0.4];
   }
 ];
 const NSTR_DEFAULT = 4.0;
-const NSTR = { 0: 4.0, 1: 4.0, 2: 5.0, 3: 6.0, 4: 2.5, 5: 6.0, 6: 4.0, 7: 5.0, 8: 4.5, 9: 7.0, 10: 0, 11: 0, 12: 1.5, 13: 1.5, 14: 1.5, 15: 1.5, 16: 5.0, 17: 5.0, 18: 4.0, 19: 4.5, 20: 4.5, 21: 5.0, 22: 7.0, 27: 3.0, 29: 2.0, 30: 2.0, 31: 2.0, 32: 3.0, 33: 1.0 };
+const NSTR = { 0: 4.0, 1: 4.0, 2: 5.0, 3: 6.0, 4: 2.5, 5: 6.0, 6: 4.0, 7: 5.0, 8: 4.5, 9: 7.0, 10: 0, 11: 0, 12: 1.5, 13: 1.5, 14: 1.5, 15: 1.5, 16: 5.0, 17: 5.0, 18: 4.0, 19: 4.5, 20: 4.5, 21: 5.0, 22: 7.0, 27: 3.0, 29: 2.0, 30: 2.0, 31: 2.0, 32: 3.0, 33: 1.0, 37: 3.0, 38: 3.5, 39: 4.0, 40: 5.0, 41: 2.5, 42: 3.0, 43: 3.0, 44: 4.0, 45: 4.5, 46: 3.0 };
 const tilePixels = [], tileNormals = [];
 TILE_FN.forEach((fn, ti) => {
   const hi = new Float32Array(T * T), ci = new Float32Array(T * T * 4);

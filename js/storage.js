@@ -125,6 +125,7 @@ function loadWorld(w) {
     pendingSpawn = true;
   }
   try { localStorage.setItem('voxelhd_last', w.id); } catch {}
+  requestMansion();
   renderWorlds();
 }
 async function renderWorlds() {
@@ -184,7 +185,8 @@ const newMemWorld = () => ({
   createdAt: Date.now(), updatedAt: Date.now(),
   player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: []
 });
-(async () => {
+// espera todos os scripts (drops.js, mobs.js... vêm depois deste) antes de carregar o mundo
+const bootWorld = async () => {
   let w = null;
   try {
     const list = await dbAll();
@@ -193,7 +195,8 @@ const newMemWorld = () => ({
     if (!w) { w = newMemWorld(); await dbPut(w); }
   } catch (e) { w = null; }
   loadWorld(w || newMemWorld());     // sempre carrega um mundo, mesmo sem armazenamento
-})();
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootWorld); else bootWorld();
 // rede de seguranca: se nenhum mundo carregou em 6 s (algo travou), cria um em memoria
 setTimeout(() => { if (!currentWorld) { loadWorld(newMemWorld()); noteNoSave(); } }, 6000);
 window.addEventListener('pagehide', () => { saveCurrentWorld(false); });

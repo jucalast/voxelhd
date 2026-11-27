@@ -11,7 +11,8 @@ function workerMain() {
     15: [16, 16, 16], 16: [17, 17, 17], 17: [8, 8, 18], 18: [19, 8, 20], 19: [22, 22, 21],
     20: [23, 23, 23], 21: [24, 24, 24], 22: [25, 25, 25], 23: [26, 26, 26],
     24: [27, 27, 27], 25: [28, 28, 28], 26: [29, 29, 29], 27: [30, 30, 30], 28: [31, 31, 31], 29: [32, 32, 32],
-    30: [33, 33, 33], 31: [34, 34, 34], 32: [36, 36, 35]
+    30: [33, 33, 33], 31: [34, 34, 34], 32: [36, 36, 35],
+    33: [37, 37, 37], 34: [38, 38, 39], 35: [40, 40, 40], 36: [41, 41, 41], 37: [42, 42, 42], 38: [43, 43, 43], 39: [44, 44, 44], 40: [45, 45, 45], 41: [46, 46, 46]   // mansão
   };
   const TR = new Uint8Array(256); // transparentes p/ culling de faces
   TR[0] = TR[6] = TR[9] = TR[10] = TR[11] = TR[12] = TR[13] = TR[14] = TR[30] = 1;
@@ -34,7 +35,7 @@ function workerMain() {
     for (let i = 0; i < o; i++) { t += vnoise(x, z, s + i) * a; n += a; a *= 0.5; x *= 2; z *= 2; }
     return t / n;
   }
-  function heightAt(x, z) {
+  function rawHeight(x, z) {
     const n1 = fbm(x / 120, z / 120, 1, 4);
     const n2 = fbm(x / 40, z / 40, 20, 3);
     const ridge = Math.abs(fbm(x / 220, z / 220, 40, 3) * 2 - 1);
@@ -42,6 +43,10 @@ function workerMain() {
     const h = 27 + (n1 - 0.5) * 26 + (n2 - 0.5) * 8 + mount * 34;
     return Math.max(2, Math.min(H - 14, Math.floor(h)));
   }
+  // mansões (mansion.js): o terreno do lote é nivelado; manList = mansões que alcançam o chunk em geração
+  const MAN = mansionModule({ hash, heightAt: rawHeight, SEA, H });
+  let manList = [];
+  const heightAt = (x, z) => { const b = rawHeight(x, z); return manList.length ? MAN.adjust(manList, x, z, b) : b; };
   function ore(x, y, z) {
     const a = x + y * 1031, b = z + y * 7919;
     if (y <= 14 && hash(a, b, 55) < 0.0014) return 23;   // diamante
@@ -75,6 +80,7 @@ function workerMain() {
   function gen(cx, cz) {
     const data = new Uint8Array(16 * H * 16);
     const x0 = cx * 16, z0 = cz * 16;
+    manList = MAN.near(x0 + 8, z0 + 8, 20);
     for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
       const wx = x0 + lx, wz = z0 + lz, h = heightAt(wx, wz), bio = biomeAt(wx, wz);
       const beach = h <= SEA + 1, peak = h > 58;
@@ -113,7 +119,7 @@ function workerMain() {
         if (id) data[((h + 1) * 16 + lz) * 16 + lx] = id;
       }
       // cactos no deserto
-      if (bio === 2 && surf === 4 && !beach && !peak && hash(wx, wz, 52) < 0.007) {
+      if (bio === 2 && surf === 4 && !beach && !peak && hash(wx, wz, 52) < 0.007 && !(manList.length && MAN.inside(manList, wx, wz, 2))) {
         const ch = 1 + ((hash(wx, wz, 53) * 3) | 0);
         for (let k = 1; k <= ch && h + k < H; k++) data[((h + k) * 16 + lz) * 16 + lx] = 32;
       }
@@ -122,6 +128,7 @@ function workerMain() {
       if (hash(tx, tz, 7) >= treeDensity(biomeAt(tx, tz))) continue;
       const h = heightAt(tx, tz);
       if (h <= SEA + 1 || h > 52) continue;
+      if (manList.length && MAN.inside(manList, tx, tz, 3)) continue;     // sem árvores no lote da mansão
       const th = 4 + ((hash(tx, tz, 8) * 3) | 0), top = h + th;
       const put = (x, y, z, id, force) => {
         const lx = x - x0, lz = z - z0;
@@ -138,6 +145,7 @@ function workerMain() {
       }
       for (let y = h + 1; y < top; y++) put(tx, y, tz, 5, true);
     }
+    if (manList.length) MAN.stamp(data, x0, z0, manList);
     return data;
   }
 
@@ -327,9 +335,13 @@ function workerMain() {
   self.onmessage = (e) => {
     const m = e.data;
     if (m.t === 'gen') {
-      if (m.seed !== undefined) SEED = m.seed | 0;
+      if (m.seed !== undefined && (m.seed | 0) !== SEED) { SEED = m.seed | 0; MAN.reset(); }
       const data = gen(m.cx, m.cz);
       self.postMessage({ t: 'gen', k: m.k, id: m.id, data: data.buffer }, [data.buffer]);
+    } else if (m.t === 'mansion') {                                   // onde fica a mansão mais próxima do ponto inicial
+      if (m.seed !== undefined && (m.seed | 0) !== SEED) { SEED = m.seed | 0; MAN.reset(); }
+      const sm = MAN.spawnMansion();
+      self.postMessage({ t: 'mansion', seed: SEED, m: sm ? { x: sm.x, z: sm.z, gy: sm.gy, rot: sm.rot, gate: MAN.toWorld(sm, 0, 33) } : null });
     } else if (m.t === 'mesh') {
       lpad = new Uint8Array(m.pad); CX = m.cx; CZ = m.cz;               // 30x30 (±7 blocos)
       pad = padBuf;                                                    // janela 18x18 usada pelo mesher

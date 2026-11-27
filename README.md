@@ -125,6 +125,16 @@ tools/stamp.js      grava ?v=<hash> nos scripts/CSS do index.html (evita HTML no
 Os scripts são clássicos (sem `import`) e compartilham o escopo global na ordem do `index.html`, o que evita as
 restrições de módulos ES em `file://`. O worker é serializado em `Blob` pelo mesmo motivo.
 
+## Mansão
+
+Uma mansão procedural enorme (lote 65×53, até 26 blocos de altura) é gerada pelo próprio worker de terreno (`js/mansion.js`, injetado no Blob do worker):
+salão central de 3 andares com escadas, duas alas (biblioteca, cozinha, jantar, armaria, quartos), 4 torres com escadas e telhado, pórtico com colunas e sacada,
+jardim com fontes, sebes e muro com portão, e porão com cofre de ouro/ferro/diamante. O terreno do lote é nivelado e as bordas suavizadas; árvores/cactos não nascem nele.
+Há sempre uma mansão a ~75–170 blocos do ponto inicial (mais algumas raras pelo mundo). Tecla **K** (ou botão **Ir à mansão** no menu) teleporta para o portão.
+
+Novos blocos (ids 33–41): mármore, coluna, telha de ardósia, carpete real, blocos de ouro/ferro/diamante (viram lingotes/diamantes de volta na bancada), mogno, vitral.
+Novos itens: chave dourada (120), taça de ouro (121), coroa real (122). Receitas na bancada/fornalha.
+
 ## Publicar
 
 Depois de mudar qualquer arquivo de `js/` ou `css/`, rode **`npm run stamp`** (ou `node tools/stamp.js`) antes de commitar:

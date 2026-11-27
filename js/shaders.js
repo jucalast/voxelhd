@@ -95,7 +95,9 @@ float pomScale(float l){
   if (l < 4.5) return 0.06; if (l < 5.5) return 0.11; if (l < 6.5) return 0.08; if (l < 7.5) return 0.07;
   if (l < 9.5) return 0.10; if (l < 15.5) return 0.0; if (l < 16.5) return 0.09; if (l < 17.5) return 0.10;
   if (l < 18.5) return 0.07; if (l < 22.5) return 0.07; if (l < 26.5) return 0.10; if (l < 27.5) return 0.06;
-  if (l < 28.5) return 0.08; if (l < 31.5) return 0.05; return 0.0;
+  if (l < 28.5) return 0.08; if (l < 31.5) return 0.05; if (l < 36.5) return 0.0;
+  if (l < 37.5) return 0.04; if (l < 38.5) return 0.05; if (l < 39.5) return 0.08; if (l < 40.5) return 0.10;
+  if (l < 41.5) return 0.03; if (l < 44.5) return 0.05; if (l < 45.5) return 0.07; return 0.05;
 }
 void main(){
   float lay = floor(vLayer + 0.5);

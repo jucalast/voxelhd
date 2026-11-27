@@ -8,10 +8,12 @@ const NAMES = {
   11: 'Capim alto', 12: 'Rosa', 13: 'Dente-de-leão', 14: 'Samambaia', 15: 'Cascalho', 16: 'Tijolos', 17: 'Estante', 18: 'Bancada',
   19: 'Fornalha', 20: 'Minério de carvão', 21: 'Minério de ferro', 22: 'Minério de ouro', 23: 'Minério de diamante', 24: 'Arenito',
   25: 'Tijolos de pedra', 26: 'Lã vermelha', 27: 'Lã amarela', 28: 'Lã branca', 29: 'Lanterna', 30: 'Fogueira', 31: 'Neve', 32: 'Cacto',
+  33: 'Mármore', 34: 'Coluna de mármore', 35: 'Telha de ardósia', 36: 'Carpete real', 37: 'Bloco de ouro', 38: 'Bloco de ferro', 39: 'Bloco de diamante', 40: 'Madeira de mogno', 41: 'Vitral',
   100: 'Graveto', 101: 'Carvão', 102: 'Lingote de ferro', 103: 'Lingote de ouro', 104: 'Diamante', 105: 'Fibra',
   106: 'Acendedor manual', 107: 'Carne crua', 108: 'Carne assada', 109: 'Pena',
   110: 'Picareta de madeira', 111: 'Picareta de pedra', 112: 'Picareta de ferro', 113: 'Machado de madeira', 114: 'Machado de pedra',
-  115: 'Machado de ferro', 116: 'Pá de madeira', 117: 'Pá de pedra', 118: 'Pá de ferro', 119: 'Picareta de diamante'
+  115: 'Machado de ferro', 116: 'Pá de madeira', 117: 'Pá de pedra', 118: 'Pá de ferro', 119: 'Picareta de diamante',
+  120: 'Chave dourada', 121: 'Taça de ouro', 122: 'Coroa real'
 };
 const TOOL = {
   110: { k: 'pick', t: 1 }, 111: { k: 'pick', t: 2 }, 112: { k: 'pick', t: 3 }, 119: { k: 'pick', t: 4 },
@@ -21,13 +23,15 @@ const TOOL = {
 const TOOL_SPEED = [1, 2.5, 4, 6.5, 10];
 const HARD = {
   1: .7, 2: .6, 3: 5, 4: .5, 5: 2.2, 6: .25, 7: 1.6, 8: 4, 9: .5, 11: 0, 12: 0, 13: 0, 14: 0, 15: .6, 16: 4, 17: 1.5, 18: 1.8, 19: 5,
-  20: 5, 21: 6, 22: 6, 23: 7, 24: 1.2, 25: 4.5, 26: .8, 27: .8, 28: .8, 29: .6, 30: .3, 31: .3, 32: .5
+  20: 5, 21: 6, 22: 6, 23: 7, 24: 1.2, 25: 4.5, 26: .8, 27: .8, 28: .8, 29: .6, 30: .3, 31: .3, 32: .5,
+  33: 3, 34: 3, 35: 2.5, 36: .4, 37: 6, 38: 6, 39: 7, 40: 2, 41: .6
 };
 const BEST_TOOL = {
   1: 'shovel', 2: 'shovel', 4: 'shovel', 15: 'shovel', 5: 'axe', 7: 'axe', 17: 'axe', 18: 'axe', 31: 'shovel', 32: 'axe',
-  3: 'pick', 8: 'pick', 16: 'pick', 19: 'pick', 20: 'pick', 21: 'pick', 22: 'pick', 23: 'pick', 24: 'pick', 25: 'pick'
+  3: 'pick', 8: 'pick', 16: 'pick', 19: 'pick', 20: 'pick', 21: 'pick', 22: 'pick', 23: 'pick', 24: 'pick', 25: 'pick',
+  33: 'pick', 34: 'pick', 35: 'pick', 37: 'pick', 38: 'pick', 39: 'pick', 40: 'axe'
 };
-const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1 };
+const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1, 33: 1, 34: 1, 35: 1, 37: 3, 38: 2, 39: 3 };
 function dropOf(id, tool) {
   const tier = tool && tool.k === 'pick' ? tool.t : 0;
   if ((MINTIER[id] || 0) > tier) return null;
@@ -71,7 +75,20 @@ const RECIPES = [
   { out: [9, 2], need: { 4: 2, 101: 1 }, st: 19, name: 'Fundir vidro' },
   { out: [3, 1], need: { 8: 1, 101: 1 }, st: 19, name: 'Fundir pedra' },
   { out: [16, 2], need: { 2: 4, 101: 1 }, st: 19, name: 'Assar tijolos' },
-  { out: [108, 1], need: { 107: 1, 101: 1 }, st: 19, name: 'Assar carne' }
+  { out: [108, 1], need: { 107: 1, 101: 1 }, st: 19, name: 'Assar carne' },
+  // ---- mansão ----
+  { out: [33, 4], need: { 3: 2, 4: 2 }, st: 18, name: 'Mármore' },
+  { out: [34, 2], need: { 33: 2 }, st: 18 },
+  { out: [35, 4], need: { 8: 2, 101: 1 }, st: 19, name: 'Assar telhas de ardósia' },
+  { out: [36, 6], need: { 26: 3 }, st: 18, name: 'Carpete real' },
+  { out: [40, 4], need: { 7: 4, 101: 1 }, st: 18, name: 'Envernizar mogno' },
+  { out: [41, 2], need: { 9: 4, 12: 1, 13: 1 }, st: 18, name: 'Vitral' },
+  { out: [37, 1], need: { 103: 9 }, st: 18, name: 'Bloco de ouro' }, { out: [103, 9], need: { 37: 1 }, st: 18, name: 'Lingotes de ouro' },
+  { out: [38, 1], need: { 102: 9 }, st: 18, name: 'Bloco de ferro' }, { out: [102, 9], need: { 38: 1 }, st: 18, name: 'Lingotes de ferro' },
+  { out: [39, 1], need: { 104: 9 }, st: 18, name: 'Bloco de diamante' }, { out: [104, 9], need: { 39: 1 }, st: 18, name: 'Diamantes' },
+  { out: [120, 1], need: { 103: 2, 100: 1 }, st: 18 },
+  { out: [121, 1], need: { 103: 3 }, st: 18 },
+  { out: [122, 1], need: { 103: 4, 104: 1 }, st: 18 }
 ];
 const STATION_NAME = { 18: 'bancada', 19: 'fornalha' };
 
@@ -105,6 +122,9 @@ function iconOf(id) {
       P([[11, 8], [12, 8], [12, 9]], id === 107 ? '#f6e6e0' : '#e0b890');         // osso/gordura
     }
     else if (id === 109) { P(line(3, 13, 12, 3), '#f2f2ee'); P(line(4, 13, 13, 4), '#d6d6d0'); P(line(3, 12, 8, 7), '#e6e6e0'); P(line(5, 12, 10, 5), '#e6e6e0'); P(line(3, 13, 2, 14), '#8a8a84'); }
+    else if (id === 120) { P(line(3, 12, 8, 7), '#f0c832'); P(line(4, 12, 9, 7), '#b8901c'); P([[9, 3], [10, 3], [11, 3], [8, 4], [12, 4], [8, 5], [12, 5], [9, 6], [10, 6], [11, 6]], '#f0c832'); P([[4, 11], [5, 12], [6, 11]], '#fff0a0'); P([[3, 13], [4, 13], [5, 13]], '#f0c832'); }
+    else if (id === 121) { P([[3, 3], [4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3], [12, 3]], '#fff0a0'); for (let yy = 4; yy < 8; yy++) P(line(3 + (yy - 4) * 0.5 | 0, yy, 12 - (yy - 4) * 0.5 | 0, yy), '#f0c832'); P([[7, 8], [8, 8], [7, 9], [8, 9], [7, 10], [8, 10]], '#b8901c'); P([[5, 11], [6, 11], [7, 11], [8, 11], [9, 11], [10, 11]], '#f0c832'); P([[4, 12], [5, 12], [6, 12], [7, 12], [8, 12], [9, 12], [10, 12], [11, 12]], '#b8901c'); P([[5, 4], [5, 5]], '#fff8c8'); }
+    else if (id === 122) { g.fillStyle = '#f0c832'; g.fillRect(2, 8, 12, 5); g.fillStyle = '#fff0a0'; g.fillRect(2, 8, 12, 1); g.fillStyle = '#b8901c'; g.fillRect(2, 12, 12, 1); for (const px of [2, 6, 9, 13]) { g.fillStyle = '#f0c832'; g.fillRect(px, 4, 1, 4); g.fillStyle = '#fff0a0'; g.fillRect(px, 3, 1, 1); } P([[4, 10], [8, 10], [11, 10]], '#d8283c'); P([[6, 10]], '#40a0f0'); }
     else if (id === 106) { handle(3, 13, 11, 5); handle(6, 12, 13, 8); P([[11, 4], [12, 3], [12, 5], [13, 4]], '#ff9922'); P([[11, 5], [12, 4]], '#fff088'); }
     else if (TOOL[id]) {
       const t = TOOL[id], col = MAT[t.t];

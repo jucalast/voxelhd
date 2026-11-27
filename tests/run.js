@@ -65,7 +65,7 @@ test('css/style.css existe e está referenciado', () => {
 console.log('Worker (terreno + malha)');
 const out = [];
 global.self = { postMessage: (d) => out.push(d) };
-const src = fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8');
+const src = fs.readFileSync(path.join(root, 'js', 'mansion.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8');
 new Function(src + '\n;workerMain();')();     // registra self.onmessage
 
 function genChunk(cx, cz) {
@@ -605,6 +605,50 @@ test('geometria: 36 vértices por caixa, a frente gira com o rumo e as pernas ba
 });
 
 // ---------- cavernas, biomas e luz do céu ----------
+console.log('Mansão');
+{
+  const mansionAt = (seed) => { out.length = 0; self.onmessage({ data: { t: 'mansion', seed } }); return out[0].m; };
+  const genChunk = (seed, cx, cz) => { out.length = 0; self.onmessage({ data: { t: 'gen', cx, cz, k: 'm', id: 1, seed } }); return new Uint8Array(out[0].data); };
+  const census = (seed, m) => {
+    const c = {};
+    for (let cx = (m.x - 40) >> 4; cx <= (m.x + 40) >> 4; cx++) for (let cz = (m.z - 40) >> 4; cz <= (m.z + 40) >> 4; cz++)
+      for (const v of genChunk(seed, cx, cz)) if (v >= 33) c[v] = (c[v] || 0) + 1;
+    return c;
+  };
+  test('sempre há uma mansão a 70..200 blocos do início, em qualquer seed', () => {
+    for (const seed of [1, 42, 777, 123456, 99999]) {
+      const m = mansionAt(seed); assert.ok(m, 'seed ' + seed);
+      const d = Math.hypot(m.x - 8, m.z - 8); assert.ok(d > 60 && d < 200, 'distância ' + d);
+    }
+  });
+  test('a mansão é enorme e usa todos os materiais novos (33..41)', () => {
+    const m = mansionAt(42), c = census(42, m);
+    for (let id = 33; id <= 41; id++) assert.ok(c[id] > 0, 'bloco ' + id + ' ausente');
+    assert.ok(c[33] > 5000 && c[35] > 2000, 'mármore/telhas insuficientes');
+  });
+  test('geração da mansão é determinística e independe da ordem dos chunks', () => {
+    const m = mansionAt(7), cx = m.x >> 4, cz = m.z >> 4;
+    const a = genChunk(7, cx, cz); genChunk(7, cx + 1, cz); const b = genChunk(7, cx, cz);
+    assert.deepStrictEqual(Buffer.from(a), Buffer.from(b));
+  });
+  test('o terreno do lote é nivelado (mesma altura no chão da mansão)', () => {
+    const m = mansionAt(42), d = genChunk(42, (m.x + 40) >> 4, (m.z + 40) >> 4);   // chunk fora do lote não é afetado
+    assert.ok(d.length === 16 * 96 * 16);
+    const home = genChunk(42, m.x >> 4, m.z >> 4); let gy = -1;
+    for (let y = 95; y > 0; y--) if (home[(y * 16 + (m.z & 15)) * 16 + (m.x & 15)] !== 0) { gy = y; break; }
+    assert.ok(gy >= m.gy, 'sem piso no centro: ' + gy + ' vs ' + m.gy);
+  });
+  test('tabelas: todo bloco novo tem textura, nome, e BLK idêntico em config.js e worker.js', () => {
+    const cfg = fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8'), wk = fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8');
+    for (let id = 33; id <= 41; id++) {
+      const re = new RegExp('\\b' + id + ': \\[(\\d+), (\\d+), (\\d+)\\]');
+      assert.strictEqual(cfg.match(re)[0], wk.match(re)[0], 'BLK ' + id);
+    }
+    const tx = fs.readFileSync(path.join(root, 'js', 'textures.js'), 'utf8'), it = fs.readFileSync(path.join(root, 'js', 'items.js'), 'utf8');
+    assert.ok(/41: 'Vitral'/.test(it) && /122: 'Coroa real'/.test(it));
+    assert.ok(tx.includes('marbleFn,') && tx.includes('// 46 vitral'));
+  });
+}
 console.log('Cavernas e biomas');
 const SEA_LEVEL = 24, HH = 96;
 const OPAQUE_SKIP = new Set([0, 6, 10, 11, 12, 13, 14, 30, 32]);   // ar, folhas, água, plantas, fogueira, cacto

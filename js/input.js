@@ -61,6 +61,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') cycleWeather();
   if (e.code === 'KeyO') cycleQuality();
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
+  if (e.code === 'KeyK') gotoMansion();
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) setSel(n - 1); }
   if (e.code === 'Equal' || e.code === 'NumpadAdd') { R = Math.min(20, R + 1); OPT.dist = R; saveOptions(); }
   if (e.code === 'Minus' || e.code === 'NumpadSubtract') { R = Math.max(3, R - 1); OPT.dist = R; saveOptions(); }
