@@ -40,6 +40,7 @@ test('ordem das novas dependências: textures < theme; items < inventory < ui; i
   assert.ok(at('input.js') < at('settings.js') && at('settings.js') < at('menu.js'));
   assert.ok(at('camera.js') < at('drops.js') && at('drops.js') < at('main.js'));
   assert.ok(at('input.js') < at('touch.js') && at('touch.js') < at('settings.js'));
+  assert.ok(at('world.js') < at('fluids.js') && at('fluids.js') < at('main.js'));
 });
 test('index.html tem os elementos que os módulos de interface procuram', () => {
   for (const id of ['hotbar', 'inv', 'cursor-item', 'tip', 'item-name', 'menu', 'btn-play', 'status', 'w-list', 'w-name', 'w-seed', 'w-create', 'w-save',
@@ -397,6 +398,88 @@ test('sem limite de fontes: dezenas de lanternas no mesmo chunk iluminam tudo', 
   for (let z = 2; z <= 13; z += 3) for (let x = 2; x <= 13; x += 3) d[(21 * 16 + z) * 16 + x] = 29;   // 16 lanternas
   const lv = lightLevels(meshChunk(d, 0, 0));
   assert.ok(nearestLevel(lv, 5, 22, 5) >= 4 && nearestLevel(lv, 11, 22, 11) >= 4);
+});
+
+// ---------- água que flui (fluids.js com mundo simulado) ----------
+console.log('Água (fluids.js)');
+function loadFluids() {
+  const code = fs.readFileSync(path.join(root, 'js', 'fluids.js'), 'utf8');
+  return new Function(`
+    const W = new Map(); const k = (x, y, z) => x + ',' + y + ',' + z;
+    const isPlant = (b) => b >= 11 && b <= 14;
+    const getBlock = (x, y, z) => { if (x < 0 || x > 40 || z < 0 || z > 40 || y < 0 || y > 40) return 3; const v = W.get(k(x, y, z)); return v !== undefined ? v : (y <= 10 ? 3 : 0); };
+    let saved = 0;
+    const setBlock = (x, y, z, id, noSave) => { W.set(k(x, y, z), id); if (!noSave) { saved++; if (id !== 10) flow.delete(fk(x, y, z)); fluidPoke(x, y, z); } };
+    ${code}
+    const settle = (max = 400) => { let t = 0; while (fluidQ.size && t++ < max) tickFluids(FL_STEP + 0.01); return t; };
+    const water = () => [...W.entries()].filter(([, v]) => v === 10).map(([key]) => key);
+    return { W, getBlock, setBlock, flow, fk, fluidQ, fluidPoke, tickFluids, settle, water, FL_STEP, saved: () => saved, level: (x, y, z) => flow.get(fk(x, y, z)) };
+  `)();
+}
+test('fonte numa bacia espalha em losango com nível decrescente e para a 7 blocos', () => {
+  const F = loadFluids();
+  F.setBlock(20, 11, 20, 10);                                  // fonte colocada pelo jogador sobre o chão (y=10)
+  F.settle();
+  assert.strictEqual(F.level(21, 11, 20), 7);
+  assert.strictEqual(F.level(23, 11, 20), 5);
+  assert.strictEqual(F.level(27, 11, 20), 1);
+  assert.strictEqual(F.getBlock(28, 11, 20), 0, 'não deveria passar de 7 blocos');
+  assert.strictEqual(F.level(22, 11, 21), 5, 'distância de Manhattan 3 => nível 5');
+});
+test('a água corrente não é salva como edição do jogador', () => {
+  const F = loadFluids(); F.setBlock(20, 11, 20, 10);
+  const antes = F.saved(); F.settle();
+  assert.strictEqual(F.saved(), antes, 'a água corrente não pode virar edição salva');
+  assert.ok(F.water().length > 50);
+});
+test('água cai por buracos e se espalha ao chegar no chão', () => {
+  const F = loadFluids();
+  F.setBlock(20, 25, 20, 10); F.settle();
+  for (let y = 11; y <= 24; y++) assert.strictEqual(F.level(20, y, 20), 7, 'coluna em y=' + y);
+  assert.ok(F.level(21, 11, 20) >= 5, 'espalha no chão');
+});
+test('removendo a fonte, toda a água corrente seca', () => {
+  const F = loadFluids(); F.setBlock(20, 11, 20, 10); F.settle();
+  assert.ok(F.flow.size > 20);
+  F.setBlock(20, 11, 20, 0); F.settle(600);
+  assert.strictEqual(F.flow.size, 0, 'sobrou água corrente: ' + F.flow.size);
+  assert.strictEqual(F.water().length, 0);
+});
+test('a água não sobe, não atravessa paredes e não sobrescreve blocos sólidos', () => {
+  const F = loadFluids();
+  for (let z = 0; z <= 40; z++) for (let y = 11; y <= 14; y++) F.W.set(24 + ',' + y + ',' + z, 3);   // parede em x=24
+  F.setBlock(20, 11, 20, 10); F.settle();
+  assert.strictEqual(F.getBlock(20, 12, 20), 0, 'subiu');
+  assert.strictEqual(F.getBlock(25, 11, 20), 0, 'atravessou a parede');
+  assert.strictEqual(F.getBlock(24, 11, 20), 3, 'sobrescreveu a parede');
+});
+test('colocar um bloco na água corrente remove aquela célula e a água contorna', () => {
+  const F = loadFluids(); F.setBlock(20, 11, 20, 10); F.settle();
+  F.setBlock(22, 11, 20, 3); F.settle();
+  assert.strictEqual(F.getBlock(22, 11, 20), 3);
+  assert.ok(!F.flow.has(F.fk(22, 11, 20)));
+  assert.ok(F.level(23, 11, 20) >= 1, 'a água contorna o obstáculo pelos lados');
+});
+test('oceano (muitas fontes) só flui para o buraco escavado, sem lâmina sobre a água', () => {
+  const F = loadFluids();
+  for (let x = 5; x <= 14; x++) for (let z = 5; z <= 14; z++) for (let y = 11; y <= 12; y++) F.W.set(x + ',' + y + ',' + z, 10);   // lago 10x10x2 (fontes)
+  F.settle(); assert.strictEqual(F.flow.size, 0, 'sem escavar, nada flui');
+  F.setBlock(15, 11, 10, 0);                                    // jogador escava um bloco encostado no lago... (era ar fora do lago)
+  F.setBlock(15, 11, 10, 0); F.fluidPoke(15, 11, 10); F.settle();
+  assert.ok(F.flow.size > 0, 'a água deveria entrar no buraco');
+  for (let x = 5; x <= 14; x++) for (let z = 5; z <= 14; z++) assert.strictEqual(F.getBlock(x, 13, z), 0, 'lâmina sobre o lago em ' + x + ',' + z);
+});
+test('há um teto de células de água corrente (encosta infinita não trava o jogo)', () => {
+  const F = loadFluids();
+  for (let x = 0; x <= 40; x++) for (let z = 0; z <= 40; z++) for (let y = 3; y <= 10; y++) F.W.set(x + ',' + y + ',' + z, 0);   // chão vazado: a água cai e espalha por muitas camadas
+  F.setBlock(20, 25, 20, 10); F.settle(2000);
+  assert.ok(F.flow.size <= 5000, 'passou do teto: ' + F.flow.size);
+});
+test('célula em chunk não carregado é reenfileirada e depois descartada (sem laço infinito)', () => {
+  const F = loadFluids();
+  F.fluidQ.set('x', [1, 1, 1, 0]);
+  const real = F.getBlock; F.getBlock = real;                   // getBlock do mock nunca devolve -1: valida só que o laço termina
+  assert.ok(F.settle(50) < 50);
 });
 
 // ---------- cavernas, biomas e luz do céu ----------

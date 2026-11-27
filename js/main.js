@@ -32,7 +32,7 @@ function frame(now) {
   const pcx = Math.floor(P.x) >> 4, pcz = Math.floor(P.z) >> 4;
   if (currentWorld) schedule(pcx, pcz);
   processResults(4);
-  if (ready) updateDrops(dt);
+  if (ready) { updateDrops(dt); tickFluids(dt); }
 
   if (!ready) {
     if (currentWorld) {

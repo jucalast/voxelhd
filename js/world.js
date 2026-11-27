@@ -17,21 +17,25 @@ function getBlock(x, y, z) {
   return ch.data[(y * 16 + (z & 15)) * 16 + (x & 15)];
 }
 let worldRev = 0;   // sobe a cada mudanca de geometria (edicao/malha nova) para refazer o mapa de sombras
-function setBlock(x, y, z, id) {
+function setBlock(x, y, z, id, noSave) {   // noSave: mudança derivada (água corrente), não vira edição salva
   worldRev++;
   const cx = x >> 4, cz = z >> 4, k = key(cx, cz), ch = chunks.get(k);
   if (!ch || !ch.data || y < 1 || y >= H) return;
   const lx = x & 15, lz = z & 15, idx = (y * 16 + lz) * 16 + lx;
   ch.data[idx] = id;
-  let e = edits.get(k); if (!e) edits.set(k, e = new Map()); e.set(idx, id);
-  dirtySave = true;
+  if (!noSave) { let e = edits.get(k); if (!e) edits.set(k, e = new Map()); e.set(idx, id); dirtySave = true; }
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-    const okx = dx === 0 || (dx < 0 ? lx === 0 : lx === 15), okz = dz === 0 || (dz < 0 ? lz === 0 : lz === 15);
+    // a luz de bloco alcança 7 blocos: vizinhos até 7 do limite também precisam ser remalhados
+    const okx = dx === 0 || (dx < 0 ? lx <= 6 : lx >= 9), okz = dz === 0 || (dz < 0 ? lz <= 6 : lz >= 9);
     if (!okx || !okz) continue;
     const n = chunks.get(key(cx + dx, cz + dz));
     if (n && n.data) { n.ver++; urgent.push(n); }
   }
   if (!isPlant(id) && isPlant(getBlock(x, y + 1, z))) setBlock(x, y + 1, z, 0); // planta sem apoio some
+  if (!noSave) {                                                                  // água: reavalia ao redor (escavar ao lado do mar faz fluir)
+    if (id !== 10) flow.delete(fk(x, y, z));
+    fluidPoke(x, y, z);
+  }
 }
 function hasNeighbors(ch) {
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -126,7 +130,10 @@ function processResults(budgetMs) {
     if (m.t === 'gen') {
       ch.data = new Uint8Array(m.data);
       const e = edits.get(m.k);
-      if (e) e.forEach((id, idx) => { ch.data[idx] = id; });
+      if (e) e.forEach((id, idx) => {
+        ch.data[idx] = id;
+        if (id === 0) fluidPoke(ch.cx * 16 + (idx & 15), (idx >> 8), ch.cz * 16 + ((idx >> 4) & 15));   // idx = (y*16 + lz)*16 + lx
+      });
     } else if (m.ver === ch.ver) { uploadMesh(ch, m.secs); ch.meshVer = m.ver; }
   }
   if (ri) results.splice(0, ri);   // um unico splice em vez de shift() por item
