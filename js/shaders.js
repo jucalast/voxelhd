@@ -5,14 +5,14 @@ const vec3 NRM[7] = vec3[7](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),ve
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 `;
 // grading limpo e fresco: cores puras e bonitas, contraste suave, suporte a dias frios
-const GLSL_GRADE = `
+const GLSL_GRADE_LEGACY = `
 uniform float uSeed;
 uniform float uCold;
 vec3 grade(vec3 c){
   c = aces(c * 1.02);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = max(mix(vec3(l), c, mix(0.94, 0.80, uCold)), 0.0);                         // saturação equilibrada e natural
-  vec3 tint = mix(vec3(0.97, 0.99, 1.04), vec3(0.99, 1.00, 1.01), smoothstep(0.12, 0.78, l));
+  c = max(mix(vec3(l), c, mix(1.10, 0.80, uCold)), 0.0);                         // cores vivas
+  vec3 tint = mix(vec3(1.03, 1.0, 0.95), vec3(1.01, 1.0, 0.98), smoothstep(0.12, 0.78, l));
   c *= mix(tint, vec3(0.88, 0.95, 1.06), uCold * 0.55);
   c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.26;
   c = clamp(c, 0.0, 1.0);
@@ -23,10 +23,17 @@ vec3 grade(vec3 c){
   return floor(c * 128.0 + g) / 128.0;
 }
 `;
+// com HDR, os shaders da cena escrevem cor linear crua (pode passar de 1.0); o grading acontece em post.js
+const GLSL_GRADE = HDR_OK ? `
+uniform float uSeed;
+uniform float uCold;
+vec3 grade(vec3 c){ return c; }
+` : GLSL_GRADE_LEGACY;
 const WORLD_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 aPos;
 layout(location=1) in vec4 aData;
+uniform float uSc; uniform float uBias;   // uSc: 1/8 (cubos) ou 1/64 (móveis, 16 bits); uBias: deslocamento das posições dos móveis (podem sair do bloco)
 uniform mat4 uVP; uniform mat4 uLVP; uniform vec3 uOff; uniform vec3 uL; uniform vec2 uEyeXZ; uniform float uTime; uniform float uWind; uniform float uWindT; uniform vec3 uShOff;
 out vec2 vUV; flat out float vLayer; flat out int vFace; flat out float vSky; flat out float vBL; out float vAO; out vec3 vRel; out vec4 vSh;
 ${GLSL_COMMON}
@@ -35,12 +42,12 @@ void main(){
   int f = fw & 7;                 // bits 0-2: face
   vSky = float((fw >> 3) & 3);    // bits 3-4: nivel de ceu (0 exposta ... 3 muito coberta)
   vBL = float(fw >> 5);           // bits 5-7: luz de bloco propagada (0..7)
-  vec3 lp = aPos.xyz * 0.5;       // posições/UV chegam em meias-unidades (lajes e escadas)
-  vec2 aUV = aData.xy * 0.5;
+  vec3 lp = (aPos.xyz - vec3(uBias)) * uSc;     // posições/UV chegam em oitavos (cubos) ou 64avos de bloco (móveis)
+  vec2 aUV = aData.xy * uSc;
   float ao = aData.w / 255.0, lay = aData.z;
   if (f == 6) {
 float t = aUV.y, seed = aData.w / 255.0;
-if (lay > 32.5) {                            // fogueira em X: chamas dançam sem deslocar a lenha
+if (lay > 32.5 && lay < 33.5) {              // fogueira em X: chamas dançam sem deslocar a lenha
   ao = 1.0;
   vec2 pw = uEyeXZ + uOff.xz + lp.xz;
   float fl = sin(uTime * 6.5 + pw.x * 2.0 + pw.y * 2.0) * 0.07 * t;
@@ -69,9 +76,9 @@ lp += vec3(gust * 0.036 + leaf * 0.014, leaf * 0.018, gust * 0.028 + cos(uTime *
   vSh = uLVP * vec4(p + uShOff + NRM[f] * (0.06 + 0.22 * slope), 1.0);   // uShOff: deslocamento da camera desde que o mapa foi desenhado
 }`;
 const progWorld = program(WORLD_VS, `#version 300 es
-precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow;
-uniform sampler2DArray uTex, uNorm; uniform sampler2DShadow uShadow;
-uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime; uniform vec4 uPom; // uPom = passos max, passos min, distancia, passos autossombra
+precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler3D;
+uniform sampler2DArray uTex, uNorm; uniform sampler2DShadow uShadow; uniform sampler3D uLV; uniform sampler2D uBio; uniform float uEyeY;
+uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime, uWet, uAdapt; uniform vec4 uPom; // uWet = chão molhado (0..1). uPom = passos max, passos min, distancia, passos autossombra
 uniform vec4 uLights[8]; uniform int uLightN;
 in vec2 vUV; flat in float vLayer; flat in int vFace; flat in float vSky; flat in float vBL; in float vAO; in vec3 vRel; in vec4 vSh;
 out vec4 o;
@@ -91,7 +98,10 @@ s += texture(uShadow, vec3(sp.xy + vec2(float(i), float(j)) * uShTexel, sp.z - b
   vec2 e = abs(sp.xy - 0.5) * 2.0;
   return mix(s, 1.0, smoothstep(0.78, 1.0, max(e.x, e.y)));
 }
+const float SKYTAB[9] = float[9](0.04, 0.16, 0.25, 0.35, 0.46, 0.58, 0.71, 0.85, 1.0);   // mesmo mapa de céu do worker
+const float POMX[${POMX.length}] = float[${POMX.length}](${POMX.map((v) => v.toFixed(3)).join(',')});
 float pomScale(float l){
+  if (l > 50.5) return POMX[int(l + 0.5) - 51];
   if (l < 0.5) return 0.10; if (l < 1.5) return 0.10; if (l < 2.5) return 0.12; if (l < 3.5) return 0.10;
   if (l < 4.5) return 0.06; if (l < 5.5) return 0.11; if (l < 6.5) return 0.08; if (l < 7.5) return 0.07;
   if (l < 9.5) return 0.10; if (l < 15.5) return 0.0; if (l < 16.5) return 0.09; if (l < 17.5) return 0.10;
@@ -105,10 +115,32 @@ void main(){
   bool plant = vFace == 6;
   vec3 Ng = NRM[vFace], Tt = TAN[vFace >> 1], Bt = BIT[vFace >> 1];
   float dist = length(vRel);
+  // luz suave: lê o volume 3D (interpolado) na célula à frente da face; longe, cai para o valor por face do vértice
+  float lvK = 1.0 - smoothstep(88.0, 106.0, length(vRel.xz));
+  vec3 wpos = vRel + vec3(uEyeXZ.x, uEyeY, uEyeXZ.y);
+  // interpolação trilinear manual que ignora células sólidas (valor 0/0): a luz do céu de fora não vaza pela quina das paredes
+  vec3 lc = wpos + (plant ? vec3(0.0) : Ng * 0.5) - 0.5;
+  vec3 lb = floor(lc), lf = lc - lb;
+  vec3 lvA = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    vec3 o = vec3(float(i & 1), float((i >> 1) & 1), float((i >> 2) & 1));
+    vec3 w3 = mix(1.0 - lf, lf, o);
+    float w = w3.x * w3.y * w3.z;
+    if (w < 1e-4) continue;
+    ivec3 q = ivec3(lb + o);
+    q.y = clamp(q.y, 0, ${H} - 1); q.x &= 255; q.z &= 255;
+    vec2 v = texelFetch(uLV, q, 0).rg;
+    if (v.r + v.g > 0.5 / 255.0) lvA += vec3(v * w, w);
+  }
+  vec2 lvS = lvA.z > 1e-4 ? lvA.xy / lvA.z : vec2(0.0);
+  float skL = lvS.g * 8.0, skI = min(floor(skL), 7.0);
+  float skyFs = mix(SKYTAB[int(skI)], SKYTAB[int(skI) + 1], clamp(skL - skI, 0.0, 1.0));
+  float skyFf = vSky < 0.5 ? 1.0 : vSky < 1.5 ? 0.75 : vSky < 2.5 ? 0.32 : 0.04;
+  float skyF = mix(skyFf, skyFs, lvK), blL = mix(vBL, lvS.r * 7.0, lvK);
   vec3 Vw = -vRel / max(dist, 0.001);
   vec3 Vt = vec3(dot(Vw, Tt), -dot(Vw, Bt), max(dot(Vw, Ng), 0.2));
   vec2 dx = dFdx(vUV), dy = dFdy(vUV);
-  float amp = (plant || uPom.x < 1.0) ? 0.0 : pomScale(lay) * (1.0 - smoothstep(uPom.z * 0.45, uPom.z, dist)) * smoothstep(0.08, 0.40, dot(Vw, Ng));
+  float amp = (plant || uPom.x < 1.0) ? 0.0 : pomScale(lay) * 0.5 * (1.0 - smoothstep(uPom.z * 0.45, uPom.z, dist)) * smoothstep(0.08, 0.40, dot(Vw, Ng));
   vec2 uv = vUV;
   // ---- Parallax Occlusion Mapping ----
   if (amp > 0.004) {
@@ -140,14 +172,32 @@ uv = 0.5 * (a0 + a1);
   if (foliage) {   // variação de bioma na vegetação
 float m = smoothstep(0.0, 0.04, alb.g - max(alb.r * 1.05, alb.b * 1.4));
 vec2 w2 = uEyeXZ + vRel.xz;
-float n = 0.5 + 0.5 * sin(w2.x * 0.043 + sin(w2.y * 0.031) * 2.0) * cos(w2.y * 0.037 + sin(w2.x * 0.029) * 2.0);
-vec3 tint = mix(vec3(1.22, 1.06, 0.62), vec3(0.70, 0.98, 0.86), n);
+vec2 bc = texture(uBio, (w2 + 0.5) / 256.0).rg;
+vec3 tint;
+if (bc.r > 0.5 / 255.0) {   // mundos com biomas: verde viçoso -> dourado seco (savana, deserto) e -> verde-azulado frio (taiga)
+  float dryB = clamp((bc.r * 255.0 - 1.0) / 254.0, 0.0, 1.0);
+  tint = mix(vec3(0.86, 1.06, 0.74), vec3(1.30, 1.04, 0.52), dryB);
+  tint = mix(tint, vec3(0.66, 0.94, 0.90), bc.g);
+} else {
+  float n = 0.5 + 0.5 * sin(w2.x * 0.043 + sin(w2.y * 0.031) * 2.0) * cos(w2.y * 0.037 + sin(w2.x * 0.029) * 2.0);
+  tint = mix(vec3(1.22, 1.06, 0.62), vec3(0.70, 0.98, 0.86), n);
+}
 alb *= mix(vec3(1.0), tint, m);
   }
   vec4 nm = textureGrad(uNorm, vec3(uv, lay), dx, dy);
   vec3 tn = nm.xyz * 2.0 - 1.0;
   if (plant) tn = vec3(0.0, 0.0, 1.0);
   vec3 N = normalize(Tt * tn.x + Bt * tn.y + Ng * max(tn.z, 0.05));
+  // ---- chão molhado pela chuva: só onde o céu está aberto; escurece e satura, poças espelham o céu e o sol ----
+  float topF = step(0.5, Ng.y), wet = plant ? 0.0 : uWet * (vSky < 0.5 ? 1.0 : 0.0) * mix(0.55, 1.0, topF), puddle = 0.0;
+  if (wet > 0.001) {
+    vec2 wp = uEyeXZ + vRel.xz;
+    float pn = 0.5 + 0.5 * sin(wp.x * 0.83 + sin(wp.y * 0.61) * 2.1) * cos(wp.y * 0.77 + sin(wp.x * 0.53) * 2.3);
+    pn = 0.6 * pn + 0.4 * (0.5 + 0.5 * sin(wp.x * 2.1 + wp.y * 1.7) * sin(wp.y * 1.3 - wp.x * 0.9));
+    puddle = smoothstep(0.58, 0.78, pn) * topF * smoothstep(0.35, 0.9, uWet);
+    alb = pow(alb, vec3(1.0 + 0.28 * wet)) * mix(1.0, 0.62, wet);
+    N = normalize(mix(N, Ng, puddle * 0.85));
+  }
   float cav = plant ? 1.0 : mix(0.5, 1.0, smoothstep(0.15, 0.85, nm.a));
   float ndg = dot(Ng, uL);
   float facing = plant ? 1.0 : smoothstep(-0.02, 0.10, ndg);
@@ -167,13 +217,20 @@ sh2 = mix(1.0, occ, clamp(amp / 0.05, 0.0, 1.0) * smoothstep(0.1, 0.4, ndg));
   float ndl = plant ? (0.5 + 0.5 * max(uL.y, 0.0)) : max(dot(N, uL), 0.0) * facing;
   float sh = (uShOn > 0.5 && ndl > 0.0 && (plant || ndg > 0.12)) ? shadowTerm(plant ? max(ndg, 0.5) : ndg) : 1.0;
   // sol direto: exposto = 1; coberto depende do mapa de sombras (entradas); muito coberto = 0. Sem sombras, coberto = escuro.
-  float skyOpen = vSky < 0.5 ? 1.0 : vSky < 1.5 ? (uShOn > 0.5 ? 1.0 : 0.15) : vSky < 2.5 ? (uShOn > 0.5 ? 1.0 : 0.0) : 0.0;
+  float skyOpen = uShOn > 0.5 ? 1.0 : (vSky < 0.5 ? 1.0 : vSky < 1.5 ? 0.15 : 0.0);   // com sombras, o mapa de sombras decide (o sol entra pela janela até o fundo do cômodo)
   vec3 direct = uLCol * ndl * sh * sh2 * skyOpen * mix(0.7, 1.0, vAO) * mix(0.7, 1.0, cav);
-  vec3 amb = mix(uAmbG, uAmbS, N.y * 0.5 + 0.5) * vAO * cav;
+  vec3 amb = mix(uAmbG, uAmbS, N.y * 0.5 + 0.5) * vAO * skyF * cav * uAdapt;   // uAdapt: adaptação do olho (de dia, dentro de casa a pupila abre)
   vec3 trans = (abs(lay - 7.0) < 0.5) ? uLCol * 0.30 * max(-ndg, 0.0) * mix(0.5, 1.0, vAO) : vec3(0.0);  // luz atravessando as folhas
   vec3 col = alb * (direct + trans + amb);
-  float bl = vBL / 7.0;                                                   // luz de bloco propagada: ilumina cavernas e interiores
-  col += alb * vec3(1.0, 0.64, 0.30) * (bl * bl) * 1.7 * (plant ? 0.6 : 1.0);
+  float bl = blL / 7.0;                                                   // luz de bloco propagada: ilumina cavernas e interiores
+  col += alb * vec3(1.0, 0.77, 0.50) * (bl * bl) * 1.6 * (plant ? 0.6 : 1.0);
+  if (wet > 0.001) {                                                       // reflexo do céu (Fresnel) e brilho do sol nas poças
+    float fres = pow(1.0 - clamp(dot(Vw, Ng), 0.0, 1.0), 3.0);
+    float skyOk = vSky < 0.5 ? 1.0 : 0.0;
+    col += uAmbS * (0.10 + 0.9 * fres) * (0.20 * wet * topF + 0.85 * puddle) * skyOk;
+    vec3 Rf = reflect(-Vw, Ng);
+    col += uLCol * pow(max(dot(Rf, uL), 0.0), 90.0) * (0.8 * wet * topF + 3.5 * puddle) * skyOk * mix(1.0, sh, 0.7);
+  }
   if (abs(lay - 21.0) < 0.5) {                                                                            // fornalha: fogo em pixels
 float ember = smoothstep(0.08, 0.38, alb.r - alb.b * 1.25);
 if (ember > 0.01) {
@@ -188,7 +245,8 @@ if (ember > 0.01) {
   col = mix(col, fcol * (1.8 + 0.4 * sin(t8 * 11.0 + puv.x * 9.0)), ember);
 }
   }
-  if (lay > 31.5 && lay < 32.5) col += alb * (2.1 + 0.35 * sin(uTime * 6.0 + vRel.x * 2.0 + vRel.z * 2.0)); // lanterna emissiva pulsante
+  if (lay > ${MD.emL[0] - 0.5} && lay < ${MD.emL[1] + 0.5}) col += alb * (abs(lay - ${MD.L.lant}.0) < 0.5 ? 0.6 : 1.6);   // lanterna: o desenho em pixels continua visível                              // LED, abajur e TV ligada: emissivos
+  if (lay > 31.5 && lay < 32.5) col += alb * (1.5 + 0.3 * sin(uTime * 6.0 + vRel.x * 2.0 + vRel.z * 2.0)); // lanterna emissiva pulsante
   if (lay > 32.5 && lay < 33.5) {                                                                         // fogueira (camada 33): chamas em pixels
 vec2 puv = (floor(fract(uv) * 32.0) + 0.5) / 32.0;
 float t8 = floor(uTime * 9.0) / 9.0;
@@ -204,9 +262,9 @@ col = mix(col, fcol * (2.0 + 0.4 * sin(t8 * 12.0 + puv.x * 8.0)), fireZone);
 if (i >= uLightN) break;
 vec3 lv = uLights[i].xyz - vRel;
 float ld2 = dot(lv, lv);
-float att = uLights[i].w / (1.0 + 0.16 * ld2);
+float att = abs(uLights[i].w) / (1.0 + 0.16 * ld2);
 float lnd = plant ? 0.8 : max(dot(N, normalize(lv)), 0.22);
-col += alb * vec3(1.55, 0.68, 0.22) * att * lnd;
+col += alb * (uLights[i].w < 0.0 ? vec3(1.25, 1.04, 0.82) : vec3(1.45, 0.86, 0.42)) * att * lnd;
   }
   float f = 1.0 - (1.0 - smoothstep(uFogR.x, uFogR.y, dist)) * exp(-dist * 0.0007);
   vec3 vd = vRel / max(dist, 0.001);
@@ -217,40 +275,48 @@ col += alb * vec3(1.55, 0.68, 0.22) * att * lnd;
 const progShadow = program(`#version 300 es
 precision highp float;
 layout(location=0) in vec4 aPos; layout(location=1) in vec4 aData;
-uniform mat4 uLVP; uniform vec3 uOff;
+uniform mat4 uLVP; uniform vec3 uOff; uniform float uSc; uniform float uBias;
 out vec2 vUV; flat out float vLayer;
-void main(){ gl_Position = uLVP * vec4(aPos.xyz * 0.5 + uOff, 1.0); vUV = vec2(aData.x, -aData.y) * 0.5; vLayer = aData.z; }`,
+void main(){ gl_Position = uLVP * vec4((aPos.xyz - vec3(uBias)) * uSc + uOff, 1.0); vUV = vec2(aData.x, -aData.y) * uSc; vLayer = aData.z; }`,
   `#version 300 es
 precision highp float; precision highp sampler2DArray;
 uniform sampler2DArray uTex; in vec2 vUV; flat in float vLayer;
 void main(){ if (texture(uTex, vec3(vUV, floor(vLayer + 0.5))).a < 0.5) discard; }`);
 const progWater = program(WORLD_VS, `#version 300 es
 precision highp float; precision highp int;
-uniform vec3 uL, uLCol, uAmbS, uFogC, uFogS, uSun, uZen, uHor, uSunGlow; uniform vec2 uFogR, uEyeXZ; uniform float uTime;
+uniform vec3 uL, uLCol, uAmbS, uFogC, uFogS, uSun, uZen, uHor, uSunGlow; uniform vec2 uFogR, uEyeXZ; uniform float uTime; uniform sampler2D uBio; uniform float uEyeY;
 in vec2 vUV; flat in float vLayer; flat in int vFace; in float vAO; in vec3 vRel; in vec4 vSh;
 out vec4 o;
 ${GLSL_COMMON}
 ${GLSL_GRADE}
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main(){
+  // ---- água em pixel: grade de 16 pixels por bloco, 4 tons que correm em passos de tempo (~5 quadros/s), brilhos pontuais ----
   vec3 N = NRM[vFace];
-  vec2 w = uEyeXZ + vRel.xz; float t = uTime;
-  if (vFace == 2) {
-vec2 g = vec2(sin(w.x*1.7+t*1.3) + sin((w.x+w.y)*0.9-t*0.8) + sin(w.x*4.1+w.y*3.3+t*2.1)*0.4,
-              sin(w.y*1.5-t*1.1) + sin((w.y-w.x)*1.1+t*0.7) + sin(w.y*4.3-w.x*2.9-t*1.9)*0.4);
-N = normalize(vec3(g.x * 0.03, 1.0, g.y * 0.03));
-  }
+  vec2 w = uEyeXZ + vRel.xz;
+  vec2 pw = vFace == 2 ? w : vec2(w.x + w.y, vRel.y + uEyeY + floor(uTime * 10.0) * 0.28);   // lados: a água escorre para baixo (cachoeiras)
+  vec2 q = floor(pw * 16.0) / 16.0;
+  float ts = floor(uTime * 5.0) / 5.0;
+  float v = vnoise(q * 2.3 + vec2(ts * 0.55, ts * 0.32)) * 0.58 + vnoise(q * 5.2 - vec2(ts * 0.85, -ts * 0.3)) * 0.42;
+  float lv = clamp(floor(v * 4.0), 0.0, 3.0);
+  vec3 pal = lv < 0.5 ? vec3(0.02, 0.12, 0.36) : lv < 1.5 ? vec3(0.03, 0.20, 0.50) : lv < 2.5 ? vec3(0.05, 0.30, 0.64) : vec3(0.14, 0.48, 0.82);
+  float swp = texture(uBio, (w + 0.5) / 256.0).b;                                 // pântano: água parada verde-oliva e turva
+  vec3 palS = lv < 0.5 ? vec3(0.035, 0.07, 0.02) : lv < 1.5 ? vec3(0.06, 0.12, 0.03) : lv < 2.5 ? vec3(0.10, 0.18, 0.05) : vec3(0.17, 0.27, 0.08);
+  pal = mix(pal, palS, swp);
   float dist = length(vRel);
   vec3 V = -vRel / max(dist, 0.001);
   if (dot(N, V) < 0.0) N = -N;
   float nv = max(dot(N, V), 0.0);
   float fres = 0.03 + 0.97 * pow(1.0 - nv, 5.0);
-  vec3 R = reflect(-V, N); R.y = abs(R.y);
-  vec3 sky = mix(uHor, uZen, pow(clamp(R.y, 0.0, 1.0), 0.5));
-  float sd = max(dot(R, uSun), 0.0);
-  sky += uSunGlow * (pow(sd, 600.0) * 18.0 + pow(sd, 24.0) * 0.25);
-  vec3 deep = vec3(0.045, 0.19, 0.27) * (uAmbS * 1.1 + uLCol * 0.18 + 0.012);
-  vec3 col = mix(deep, sky, fres);
-  float a = mix(0.66, 0.97, fres);
+  vec3 sky = floor(mix(uHor, uZen, 0.55) * 6.0 + 0.5) / 6.0;                    // reflexo do céu em tons chapados
+  vec3 lit = uAmbS * 1.15 + uLCol * 0.32 + 0.07;
+  vec3 col = mix(pal * lit * 0.72, sky * 0.7, fres * 0.18);
+  float spark = step(0.992, h21(q * 7.0 + floor(uTime * 3.0))) * step(0.2, uLCol.x + uLCol.y + uLCol.z);   // brilhos do sol: pixels claros e discretos
+  col += spark * (min(uLCol, vec3(1.0)) * 0.10 + 0.07) * step(0.5, lv);                                    // limitado: em HDR um brilho > 1 viraria risco branco com bloom
+  col = min(col, vec3(0.92));                                                                              // a água nunca passa do limiar do bloom
+  float a = mix(mix(0.62, 0.80, lv / 3.0), 0.93, swp * 0.85) + fres * 0.08;
   float f = 1.0 - (1.0 - smoothstep(uFogR.x, uFogR.y, dist)) * exp(-dist * 0.0007);
   vec3 fc = mix(uFogC, uFogS, pow(max(dot(-V, uSun), 0.0), 5.0));
   col = mix(col, fc, f);
@@ -261,7 +327,7 @@ out vec2 vNdc;
 void main(){ vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); vNdc = p; gl_Position = vec4(p, 0.9999, 1.0); }`,
   `#version 300 es
 precision highp float;
-uniform vec3 uF, uR, uU, uSun, uZen, uHor, uSunGlow, uAmbS; uniform float uTan, uAsp, uNight, uTime, uEyeY, uCloudH; uniform vec2 uEyeXZ;
+uniform vec3 uF, uR, uU, uSun, uZen, uHor, uSunGlow, uAmbS; uniform float uTan, uAsp, uNight, uTime, uEyeY, uCloudH, uOver, uAurora, uRainbow, uHalo; uniform vec2 uEyeXZ;
 in vec2 vNdc; out vec4 o;
 ${GLSL_COMMON}
 ${GLSL_GRADE}
@@ -279,20 +345,78 @@ void main(){
   col += uSunGlow * (pow(max(cs, 0.0), 6.0) * 0.10 + pow(max(cs, 0.0), 80.0) * 0.5);
   col += uSunGlow * smoothstep(0.99955, 0.99985, cs) * 14.0;
   float cm = dot(d, -uSun);
-  col += vec3(0.85, 0.92, 1.0) * smoothstep(0.9993, 0.9996, cm) * uNight * 1.6;
+  col += vec3(0.85, 0.92, 1.0) * smoothstep(0.9993, 0.9996, cm) * uNight * 1.6 * (1.0 - uOver);   // nublado: sem lua
   vec3 g = d * 120.0;
   float st = step(0.9975, h13(floor(g))) * smoothstep(0.35, 0.0, length(fract(g) - 0.5));
-  col += vec3(0.9, 0.95, 1.0) * st * uNight * smoothstep(0.0, 0.25, d.y) * 1.4;
+  col += vec3(0.9, 0.95, 1.0) * st * uNight * smoothstep(0.0, 0.25, d.y) * 1.4 * (1.0 - uOver);   // nem estrelas
+  // ---- estrela cadente: de vez em quando um risco rápido e brilhante numa noite limpa ----
+  {
+    float slot = floor(uTime / 6.0), tt = uTime - slot * 6.0;
+    if (h12(vec2(slot, 7.0)) < 0.5 && tt < 0.9 && uNight > 0.5) {
+      float az0 = h12(vec2(slot, 1.0)) * 6.2832, el0 = 0.45 + h12(vec2(slot, 2.0)) * 0.55, ang = h12(vec2(slot, 3.0)) * 6.2832;
+      vec2 dv = vec2(cos(ang), -0.35 - 0.4 * abs(sin(ang)));
+      vec2 head = vec2(az0, el0) + dv * tt * 0.5, tail = head - dv * 0.16;
+      float az = atan(d.z, d.x), el = asin(clamp(d.y, -1.0, 1.0));
+      az = head.x + mod(az - head.x + 3.14159, 6.28318) - 3.14159;
+      vec2 q = vec2(az * cos(el), el), a = vec2(head.x * cos(el), head.y), b = vec2(tail.x * cos(el), tail.y);
+      vec2 ab = b - a; float t = clamp(dot(q - a, ab) / dot(ab, ab), 0.0, 1.0);
+      float dist = length(q - (a + ab * t));
+      float m = smoothstep(0.0035, 0.0, dist) * (1.0 - t) * (1.0 - tt / 0.9);
+      col += vec3(1.0, 0.95, 0.85) * m * 4.0 * uNight * (1.0 - uOver);
+    }
+  }
+  // ---- aurora boreal: cortinas verticais (a "pegada" da cortina no plano xz é uma linha ondulada; ela sobe como uma parede de luz).
+  //      O raio de visão atravessa a parede em muitas alturas (amostragem densa com deslocamento por pixel = sem camadas):
+  //      borda de baixo nítida e verde, topo violeta que some aos poucos, raios verticais que tremulam ----
+  if (uAurora > 0.01 && d.y > 0.01) {
+    const int AN = 36;
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));   // ruído de gradiente intercalado, fixo (não tremula)
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < AN; i++) {
+      float fi = (float(i) + jit) / float(AN), hgt = mix(230.0, 620.0, fi);
+      vec2 p = d.xz * (hgt / max(d.y, 0.04)) * 0.0032;
+      vec2 pw = p * 0.55 + vec2(uTime * 0.004, uTime * 0.0025);
+      float w = vn2(pw) * 0.62 + vn2(pw * 2.13 + 3.7) * 0.38;
+      float curtain = pow(1.0 - abs(sin(p.y * 0.8 + w * 3.6 + uTime * 0.018)), 9.0);
+      float rays = 0.6 + 0.4 * sin(p.x * 14.0 + w * 8.0 + uTime * 0.45);
+      float prof = smoothstep(0.0, 0.06, fi) * exp(-fi * 2.6);                // borda inferior forte, topo esmaecendo
+      vec3 c = mix(vec3(0.12, 1.0, 0.45), vec3(0.6, 0.22, 0.95), smoothstep(0.25, 0.9, fi));
+      acc += c * curtain * rays * prof;
+    }
+    float elev = smoothstep(0.01, 0.18, d.y) * (1.0 - 0.5 * smoothstep(0.7, 1.0, d.y));
+    col += acc / float(AN) * elev * uAurora * 7.5;
+  }
   if (d.y > 0.012) {
-float t = (uCloudH - uEyeY) / d.y;
-vec2 xz = (uEyeXZ + d.xz * t) / 280.0 + vec2(uTime * 0.004, uTime * 0.0016);
+float ch = mix(uCloudH, uCloudH - 45.0, uOver);                       // na chuva a base das nuvens desce
+float t = (ch - uEyeY) / d.y;
+float sp = 1.0 + 2.2 * uOver;                                          // e elas correm mais com o vento
+vec2 xz = (uEyeXZ + d.xz * t) / 280.0 + vec2(uTime * 0.004, uTime * 0.0016) * sp;
 float cv = fbm(xz);
-float dens = smoothstep(0.50, 0.74, cv);
+float dens = smoothstep(mix(0.50, 0.12, uOver), mix(0.74, 0.40, uOver), cv);   // encoberto: o céu fecha
 float fade = smoothstep(0.012, 0.22, d.y);
 float thick = smoothstep(0.50, 0.9, cv);
 vec3 cc = uAmbS * 1.25 + uSunGlow * 0.16;
 cc = mix(cc * 1.15, cc * 0.62, thick);
-col = mix(col, cc, dens * fade * 0.93);
+float dark = smoothstep(0.42, 0.78, fbm(xz * 0.55 + vec2(5.3, 1.7) + uTime * 0.002 * sp));   // massas de nuvem carregadas, bem escuras
+vec3 grey = vec3(dot(cc, vec3(0.3, 0.55, 0.15)));
+cc = mix(cc, grey * mix(0.95, 0.32, dark), uOver);
+cc *= 1.0 - 0.25 * uOver * (1.0 - fade);
+col = mix(col, cc, dens * fade * mix(0.93, 0.99, uOver));
+  }
+  // ---- arco-íris: 42° em volta do ponto antissolar (vermelho por fora), secundário a 51° com as cores invertidas ----
+  if (uRainbow > 0.01) {
+    float a = acos(clamp(dot(d, -uSun), -1.0, 1.0));
+    float t1 = (a - 0.695) / 0.040, t2 = (0.905 - a) / 0.050;
+    vec3 rb = vec3(0.0);
+    if (t1 > 0.0 && t1 < 1.0) rb += clamp(abs(fract(vec3(0.82 - t1 * 0.82) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0) * sin(t1 * 3.14159);
+    if (t2 > 0.0 && t2 < 1.0) rb += 0.35 * clamp(abs(fract(vec3(0.82 - t2 * 0.82) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0) * sin(t2 * 3.14159);
+    col += rb * uRainbow * 0.32 * smoothstep(-0.02, 0.06, d.y);
+  }
+  // ---- halo de 22°: anel claro em volta do sol (cristais de gelo em nuvem fina), levemente avermelhado por dentro ----
+  if (uHalo > 0.01) {
+    float a = acos(clamp(dot(d, uSun), -1.0, 1.0));
+    float ring = exp(-pow((a - 0.384) / 0.014, 2.0)), inner = exp(-pow((a - 0.372) / 0.008, 2.0));
+    col += (vec3(1.0, 0.98, 0.95) * ring + vec3(0.25, 0.08, 0.0) * inner) * uHalo * 0.22;
   }
   o = vec4(grade(col), 1.0);
 }`);
@@ -319,10 +443,10 @@ void main(){
   o = vec4(grade(uCol * shade), uAlpha * (1.0 - d * 0.45));
 }`);
 
-const UW = uniforms(progWorld, ['uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uPom', 'uShOff', 'uTime', 'uSeed', 'uCold', 'uWind', 'uWindT', 'uLights', 'uLightN']);
-const US = uniforms(progShadow, ['uLVP', 'uOff', 'uTex']);
-const UT = uniforms(progWater, ['uVP', 'uLVP', 'uOff', 'uL', 'uLCol', 'uAmbS', 'uFogC', 'uFogS', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uFogR', 'uEyeXZ', 'uTime', 'uSeed', 'uCold', 'uWind']);
-const UK = uniforms(progSky, ['uF', 'uR', 'uU', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uAmbS', 'uTan', 'uAsp', 'uNight', 'uTime', 'uEyeY', 'uCloudH', 'uEyeXZ', 'uSeed', 'uCold']);
+const UW = uniforms(progWorld, ['uSc', 'uBias', 'uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uPom', 'uShOff', 'uTime', 'uSeed', 'uCold', 'uWind', 'uWindT', 'uLights', 'uLightN', 'uWet', 'uLV', 'uEyeY', 'uBio', 'uAdapt']);
+const US = uniforms(progShadow, ['uLVP', 'uOff', 'uTex', 'uSc', 'uBias']);
+const UT = uniforms(progWater, ['uSc', 'uBias', 'uVP', 'uLVP', 'uOff', 'uL', 'uLCol', 'uAmbS', 'uFogC', 'uFogS', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uFogR', 'uEyeXZ', 'uTime', 'uSeed', 'uCold', 'uWind', 'uBio', 'uEyeY']);
+const UK = uniforms(progSky, ['uF', 'uR', 'uU', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uAmbS', 'uTan', 'uAsp', 'uNight', 'uTime', 'uEyeY', 'uCloudH', 'uEyeXZ', 'uSeed', 'uCold', 'uOver', 'uAurora', 'uRainbow', 'uHalo']);
 const UL = uniforms(progLine, ['uVP', 'uOff']);
 const USM = uniforms(progSmoke, ['uVP', 'uPos', 'uR', 'uU', 'uSz', 'uAlpha', 'uCol', 'uSeed', 'uCold']);
 const smokeVAO = gl.createVertexArray(); gl.bindVertexArray(smokeVAO);

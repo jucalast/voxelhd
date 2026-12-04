@@ -45,7 +45,7 @@ function startBreak(st) {                                   // dedo parado por L
   touchAim.active = true; touchAim.x = st.x; touchAim.y = st.y; setBreakPos(st.x, st.y);
   target = aimAt(st.x, st.y);
   if (selItem() === 106) held = 3;                          // acendedor: segurar acende a fogueira
-  else { held = 0; if (creative && target) { mineBlock(target.x, target.y, target.z); breakCool = 0.18; } }
+  else { held = 0; breakChain = false; }
   if (navigator.vibrate) navigator.vibrate(12);
 }
 function touchMove(id, x, y) {

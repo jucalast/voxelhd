@@ -23,7 +23,7 @@ canvas#gl {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 58%, rgba(10, 14, 24, .14) 100%)
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(24, 12, 4, .10) 100%)
 }
 
 #cross {
@@ -100,6 +100,7 @@ canvas#gl {
   pointer-events: none;
   display: none
 }
+#water.swamp { background: radial-gradient(ellipse at center, #4a6a1e66, #1e300caa); }   /* pântano: água verde e turva por dentro */
 
 body.nohud #hotbar,
 body.nohud #dbg,

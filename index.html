@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>VoxelHD</title>
-  <link rel="stylesheet" href="css/style.css?v=a138ce5a">
+  <link rel="stylesheet" href="css/style.css?v=ba76047b">
   <link rel="stylesheet" href="css/gui.css?v=78e9cdbd">
 </head>
 
@@ -42,6 +42,7 @@
 
     <div class="screen" id="scr-main">
       <button id="btn-play" class="gbtn pri" disabled>▶ Jogar</button>
+      <button class="gbtn" id="btn-map">Mapa</button>
       <button class="gbtn" data-go="worlds">Mundos</button>
       <button class="gbtn" data-go="options">Opções</button>
       <button class="gbtn" data-go="controls">Controles</button>
@@ -72,8 +73,14 @@
           <button class="gbtn sm" data-q="auto">Auto</button><button class="gbtn sm" data-q="low">Baixa</button><button class="gbtn sm" data-q="med">Média</button><button class="gbtn sm" data-q="high">Alta</button>
         </div>
       </div>
-      <div class="opt-row"><label>Clima</label><button class="gbtn sm" id="o-weather">Tempo bom</button><span></span></div>
+      <div class="opt-row"><label for="o-hora">Hora do dia</label><input type="range" id="o-hora" min="0" max="24" step="0.25"><output id="o-hora-v"></output></div>
+      <label class="chk"><input type="checkbox" id="o-parado"><span>Parar o relógio (a hora não avança sozinha)</span></label>
+      <div class="opt-row"><label>Clima</label>
+        <div id="weather-box"><button class="gbtn sm" data-w="0">Tempo bom</button><button class="gbtn sm" data-w="1">Dia frio</button><button class="gbtn sm" data-w="2">Chuva fria</button></div>
+      </div>
       <label class="chk"><input type="checkbox" id="o-shadow"><span>Sombras</span></label>
+      <label class="chk"><input type="checkbox" id="o-cine"><span>Visual cinematográfico (bloom, raios de luz, tons quentes)</span></label>
+      <label class="chk"><input type="checkbox" id="o-hand"><span>Mostrar mão e item na mão</span></label>
       <label class="chk"><input type="checkbox" id="o-bob"><span>Balanço da câmera ao andar</span></label>
       <label class="chk"><input type="checkbox" id="o-fps"><span>Mostrar FPS e informações</span></label>
       <button class="gbtn" data-go="main">← Voltar</button>
@@ -85,6 +92,7 @@
         <div class="k"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>Mover</span></div>
         <div class="k"><div><kbd>Espaço</kbd><kbd>Shift</kbd></div><span>Pular · correr</span></div>
         <div class="k"><div><kbd>F</kbd></div><span>Voar (Espaço sobe, Shift desce)</span></div>
+        <div class="k"><div><kbd>P</kbd><kbd>F5</kbd></div><span>Primeira / terceira pessoa (por trás, de frente)</span></div>
         <div class="k"><div><kbd>Clique esq.</kbd></div><span>Segurar para quebrar</span></div>
         <div class="k"><div><kbd>Clique dir.</kbd></div><span>Colocar bloco</span></div>
         <div class="k"><div><kbd>1</kbd>–<kbd>9</kbd></div><span>Escolher item (ou roda do mouse)</span></div>
@@ -93,7 +101,9 @@
         <div class="k"><div><kbd>C</kbd></div><span>Clima</span></div>
         <div class="k"><div><kbd>T</kbd><kbd>Y</kbd></div><span>Pausar tempo · avançar 1 h</span></div>
         <div class="k"><div><kbd>B</kbd><kbd>H</kbd><kbd>M</kbd></div><span>Sombras · esconder HUD · som</span></div>
-        <div class="k"><div><kbd>O</kbd></div><span>Trocar qualidade gráfica</span></div>
+        <div class="k"><div><kbd>N</kbd></div><span>Mapa (clique para se teletransportar)</span></div>
+        <div class="k"><div><kbd>L</kbd><kbd>K</kbd></div><span>Todas as luzes · só as diretas (spots, plafons, pendentes)</span></div>
+        <div class="k"><div><kbd>O</kbd><kbd>V</kbd></div><span>Trocar qualidade gráfica · visual cinematográfico / clássico</span></div>
         <div class="k"><div><kbd>+</kbd><kbd>−</kbd><kbd>,</kbd><kbd>.</kbd></div><span>Distância · campo de visão</span></div>
       </div>
       <p class="hint-touch"><b>Esquerda:</b> arraste = andar · toque = pular (2× = voar)<br><b>Direita:</b> arraste = olhar · toque = colocar · segure = quebrar<br><b>Barra:</b> toque = escolher · de novo = inventário · segure = menu</p>
@@ -102,32 +112,44 @@
   </div>
 
   <script src="js/errors.js?v=430b4f58"></script>
-  <script src="js/config.js?v=899eebdd"></script>
-  <script src="js/worker.js?v=95dc48e9"></script>
-  <script src="js/textures.js?v=3c753d7f"></script>
+  <script src="js/models.js?v=3a24c40d"></script>
+  <script src="js/config.js?v=c5a7ea64"></script>
+  <script src="js/worker.js?v=be98e794"></script>
+  <script src="js/textures-modern.js?v=8512070c"></script>
+  <script src="js/textures-nature.js?v=f3113502"></script>
+  <script src="js/textures.js?v=1d2389c2"></script>
   <script src="js/theme.js?v=6474a353"></script>
   <script src="js/mathutil.js?v=c05b0587"></script>
-  <script src="js/gl.js?v=c6d6c11d"></script>
-  <script src="js/shaders.js?v=4f089734"></script>
-  <script src="js/gl-resources.js?v=715c9a80"></script>
-  <script src="js/workers-pool.js?v=8ac72dc5"></script>
-  <script src="js/world.js?v=5ec7a4ff"></script>
+  <script src="js/gl.js?v=04d0b5c9"></script>
+  <script src="js/shaders.js?v=385ad7b2"></script>
+  <script src="js/gl-resources.js?v=df5e3095"></script>
+  <script src="js/post.js?v=c27b7fdd"></script>
+  <script src="js/workers-pool.js?v=c0c2ae82"></script>
+  <script src="js/world.js?v=b6c748d7"></script>
+  <script src="js/lightvol.js?v=b7b73a12"></script>
   <script src="js/fluids.js?v=8b13c388"></script>
-  <script src="js/audio.js?v=448aa164"></script>
-  <script src="js/items.js?v=342d7055"></script>
-  <script src="js/inventory.js?v=dfc33203"></script>
-  <script src="js/ui.js?v=74376a6e"></script>
-  <script src="js/player.js?v=2af18006"></script>
-  <script src="js/storage.js?v=ebe1b2f0"></script>
-  <script src="js/input.js?v=b3cc25f9"></script>
-  <script src="js/touch.js?v=23cd912c"></script>
-  <script src="js/settings.js?v=acf8f1f7"></script>
-  <script src="js/menu.js?v=89043813"></script>
-  <script src="js/sky.js?v=f3716dff"></script>
+  <script src="js/audio.js?v=62cf1ec0"></script>
+  <script src="js/items.js?v=c301af76"></script>
+  <script src="js/inventory.js?v=5e6190ed"></script>
+  <script src="js/ui.js?v=0c38a44d"></script>
+  <script src="js/map.js?v=c9786f8d"></script>
+  <script src="js/player.js?v=bfd265b3"></script>
+  <script src="js/storage.js?v=26ed78c2"></script>
+  <script src="js/input.js?v=07cbe04c"></script>
+  <script src="js/interact.js?v=e2f2cc2e"></script>
+  <script src="js/power.js?v=03de5706"></script>
+  <script src="js/touch.js?v=fe5cff13"></script>
+  <script src="js/settings.js?v=de2f7f6e"></script>
+  <script src="js/menu.js?v=fd753b44"></script>
+  <script src="js/sky.js?v=d8099bb9"></script>
   <script src="js/camera.js?v=de093a00"></script>
-  <script src="js/drops.js?v=e4f41aa8"></script>
+  <script src="js/drops.js?v=6785c81e"></script>
+  <script src="js/rain.js?v=ed934d30"></script>
+  <script src="js/drops3d.js?v=a6b7a1c2"></script>
+  <script src="js/viewmodel.js?v=fc96b6d9"></script>
+  <script src="js/avatar.js?v=bfeca124"></script>
   <script src="js/gadgets.js?v=8d21931a"></script>
   <script src="js/mobs.js?v=464a09cb"></script>
-  <script src="js/main.js?v=e3b49adf"></script>
+  <script src="js/main.js?v=2ad79e46"></script>
 </body>
 </html>

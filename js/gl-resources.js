@@ -1,6 +1,6 @@
 'use strict';
 /* gl-resources.js — Texturas GPU, mapa de sombras, VAOs auxiliares */
-// texture arrays: albedo (sRGB, pixels nítidos) + normal/altura (linear, filtro suave -> parallax estável)
+// texture arrays: albedo (sRGB, pixels nítidos) + normal/altura (linear, também nítido: relevo quadrado)
 function makeArray(fmt, pixels, smooth) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
@@ -14,7 +14,7 @@ function makeArray(fmt, pixels, smooth) {
   return t;
 }
 const tex = makeArray(gl.SRGB8_ALPHA8, tilePixels, false);
-const texN = makeArray(gl.RGBA8, tileNormals, true);
+const texN = makeArray(gl.RGBA8, tileNormals, false);   // sem filtro suave: o relevo fica em degraus quadrados de pixel
 
 // mapa de sombras (tamanho muda com a qualidade; ver settings.js)
 let SM = 2048, shTex = null, shDirty = true;

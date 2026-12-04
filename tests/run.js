@@ -6,6 +6,7 @@ const path = require('path');
 const assert = require('assert');
 
 const root = path.join(__dirname, '..');
+const modelsSrc = fs.readFileSync(path.join(root, 'js', 'models.js'), 'utf8') + '\n';   // makeModels(): usado por config.js e pelo worker
 let passed = 0;
 const pending = [];
 function test(name, fn) {
@@ -28,7 +29,7 @@ test('todo arquivo de js/ é carregado pelo index.html (e vice-versa)', () => {
 });
 test('errors.js carrega primeiro (captura erros dos demais)', () => assert.strictEqual(tags[0], 'errors.js'));
 test('ordem de dependências: config < worker < textures < gl < shaders < world < main', () => {
-  const order = ['config.js', 'worker.js', 'textures.js', 'gl.js', 'shaders.js', 'world.js', 'main.js'];
+  const order = ['models.js', 'config.js', 'worker.js', 'textures-modern.js', 'textures-nature.js', 'textures.js', 'gl.js', 'shaders.js', 'world.js', 'main.js'];
   const idx = order.map((f) => tags.indexOf(f));
   assert.ok(idx.every((i) => i >= 0), 'arquivo ausente');
   assert.deepStrictEqual([...idx].sort((a, b) => a - b), idx);
@@ -45,7 +46,7 @@ test('ordem das novas dependências: textures < theme; items < inventory < ui; i
 });
 test('index.html tem os elementos que os módulos de interface procuram', () => {
   for (const id of ['hotbar', 'inv', 'cursor-item', 'tip', 'item-name', 'menu', 'btn-play', 'status', 'w-list', 'w-name', 'w-seed', 'w-create', 'w-save',
-    'touch-help', 'o-weather', 'scr-main', 'scr-worlds', 'scr-options', 'scr-controls', 'quality-box', 'o-sens', 'o-fov', 'o-vol', 'o-dist', 'o-bob', 'o-fps', 'o-shadow'])
+    'touch-help', 'o-hora', 'o-parado', 'weather-box', 'scr-main', 'scr-worlds', 'scr-options', 'scr-controls', 'quality-box', 'o-sens', 'o-fov', 'o-vol', 'o-dist', 'o-bob', 'o-fps', 'o-shadow', 'o-hand'])
     assert.ok(html.includes('id="' + id + '"'), 'falta #' + id);
 });
 test('carimbos de versão (?v=hash) do index.html estão em dia (rode `node tools/stamp.js`)', () => {
@@ -66,15 +67,39 @@ console.log('Worker (terreno + malha)');
 const out = [];
 global.self = { postMessage: (d) => out.push(d) };
 const src = fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8');
-new Function(src + '\n;workerMain();')();     // registra self.onmessage
+new Function(modelsSrc + src + '\n;workerMain();')();     // registra self.onmessage
 
+test('biomas (mundos novos): gera madeiras, flores e rochas novas sem ids inválidos; mundos antigos não mudam', () => {
+  const seen = new Set();
+  for (const [cx, cz] of [[0, 0], [40, -30], [-60, 25], [90, 90], [-120, -80], [150, -10], [-20, 160], [200, 200]]) {
+    self.onmessage({ data: { t: 'gen', k: 1, id: 1, cx, cz, seed: 777, gv: 2 } });
+    const r = out.pop(); assert.ok(r.bio && r.bio.byteLength === 1024, 'cor por coluna');
+    for (const v of new Uint16Array(r.data)) { assert.ok(Number.isInteger(v)); seen.add(v); }
+  }
+  assert.ok(seen.size > 14, 'variedade de blocos: ' + seen.size);
+  // natureza coerente: cacto só nasce em areia e nunca há neve na superfície ao redor dele
+  const AV = new Function(modelsSrc + ';return makeModels()')().cubes.areia_v;
+  for (let cz = -8; cz < 8; cz++) for (let cx = -8; cx < 8; cx++) {
+    self.onmessage({ data: { t: 'gen', k: 1, id: 1, cx: cx * 3, cz: cz * 3, seed: 2026, gv: 2 } });
+    const d = new Uint16Array(out.pop().data), top = (x, z) => { let y = 95; while (y > 0 && d[(y * 16 + z) * 16 + x] === 0) y--; return y; };
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      let y = top(x, z); if (d[(y * 16 + z) * 16 + x] !== 32) continue;
+      while (d[(y * 16 + z) * 16 + x] === 32) y--;
+      assert.ok([4, AV].includes(d[(y * 16 + z) * 16 + x]), 'cacto fora da areia');
+      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const X = x + dx, Z = z + dz; if (X >= 0 && Z >= 0 && X < 16 && Z < 16) assert.notStrictEqual(d[(top(X, Z) * 16 + Z) * 16 + X], 31, 'neve ao lado de cacto'); }
+    }
+  }
+  self.onmessage({ data: { t: 'gen', k: 1, id: 1, cx: 3, cz: 3, seed: 777 } });
+  const a = out.pop(); assert.strictEqual(a.bio, undefined, 'mundo clássico sem cor de bioma');
+  self.onmessage({ data: { t: 'gen', k: 1, id: 1, cx: 0, cz: 0, seed: 0 } }); out.pop();   // volta à seed 0 para os outros testes
+});
 function genChunk(cx, cz) {
   self.onmessage({ data: { t: 'gen', k: 1, id: 1, cx, cz } });
-  return new Uint8Array(out.pop().data);
+  return new Uint16Array(out.pop().data);
 }
 // janela de (16 + 2*7)² colunas, como em world.js; `neighbors(dx, dz)` devolve os dados do chunk vizinho (ou undefined = vazio)
 function meshChunk(data, cx, cz, neighbors) {
-  const PW = 30, PO = 7, H = 96, pad = new Uint8Array(PW * PW * H);
+  const PW = 30, PO = 7, H = 96, pad = new Uint16Array(PW * PW * H);
   for (let pz = 0; pz < PW; pz++) for (let px = 0; px < PW; px++) {
     const wx = px - PO, wz = pz - PO, dx = wx < 0 ? -1 : wx > 15 ? 1 : 0, dz = wz < 0 ? -1 : wz > 15 ? 1 : 0;
     const d = dx === 0 && dz === 0 ? data : (neighbors ? neighbors(dx, dz) : undefined);
@@ -329,10 +354,11 @@ test('direita: arrastar vira "olhar" (gira a câmera) e não coloca nem quebra',
   T.advance(1000); assert.strictEqual(T.state().held, -1, 'arrastar cancela o "segurar"');
   T.touchEnd(5, T.env.t, false); assert.strictEqual(T.calls.placed, 0);
 });
-test('criativo: segurar quebra o bloco na hora; acendedor (item 106) vira "acender" em vez de quebrar', () => {
+test('criativo: segurar começa a quebrar (o tempo corre no laço do jogo, sem quebra instantânea); acendedor (item 106) vira "acender"', () => {
   const T = loadTouch(); T.setCreative(true);
   T.touchStart(5, 600, 150, 0); T.advance(310);
-  assert.strictEqual(T.calls.mined.length, 1);
+  assert.strictEqual(T.state().held, 0);
+  assert.strictEqual(T.calls.mined.length, 0);
   const U = loadTouch(); U.setSel(106);
   U.touchStart(5, 600, 150, 0); U.advance(310);
   assert.strictEqual(U.state().held, 3);
@@ -352,13 +378,13 @@ test('walk + place ao mesmo tempo: o dedo esquerdo anda enquanto o direito coloc
 
 // ---------- luz de bloco propagada ----------
 console.log('Luz de bloco (worker)');
-const stoneChunk = (h) => { const d = new Uint8Array(16 * 96 * 16); for (let y = 0; y <= h; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) d[(y * 16 + z) * 16 + x] = 3; return d; };
+const stoneChunk = (h) => { const d = new Uint16Array(16 * 96 * 16); for (let y = 0; y <= h; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) d[(y * 16 + z) * 16 + x] = 3; return d; };
 // nivel de luz (bits 5-7 do byte de face) das faces cujo vértice cai perto de (x, y, z) locais
 function lightLevels(res) {
   const lv = [];
   for (const sec of res.secs) if (sec.vtx) {
     const v = new Uint8Array(sec.vtx);
-    for (let i = 0; i < v.length; i += 8) lv.push({ x: v[i] / 2, y: v[i + 1] / 2 + sec.sy * 16, z: v[i + 2] / 2, bl: v[i + 3] >> 5 });   // posições em meias-unidades
+    for (let i = 0; i < v.length; i += 8) lv.push({ x: v[i] / 8, y: v[i + 1] / 8 + sec.sy * 16, z: v[i + 2] / 8, bl: v[i + 3] >> 5 });   // posições em oitavos de bloco
   }
   return lv;
 }
@@ -607,31 +633,243 @@ test('geometria: 36 vértices por caixa, a frente gira com o rumo e as pernas ba
 // ---------- cavernas, biomas e luz do céu ----------
 console.log('Lajes, escadas e mundos embutidos');
 {
-  const one = (id) => { const d = new Uint8Array(16 * 96 * 16); d[(10 * 16 + 5) * 16 + 5] = id; return meshChunk(d, 0, 0); };
-  const verts = (r) => r.secs.reduce((n, s) => n + (s.vtx ? s.vtx.byteLength / 8 : 0), 0);
-  test('laje e escada geram geometria em meias-unidades; escada tem mais faces que laje', () => {
+  const one = (id) => { const d = new Uint16Array(16 * 96 * 16); d[(10 * 16 + 5) * 16 + 5] = id; return meshChunk(d, 0, 0); };
+  const verts = (r) => r.secs.reduce((n, s) => n + (s.vtx ? s.vtx.byteLength / 8 : 0) + (s.mvtx ? s.mvtx.byteLength / 16 : 0), 0);   // cubos: 8 bytes/vértice · móveis: 16 bytes (16 bits)
+  test('laje e escada geram geometria em 64avos de bloco (vértices de 16 bits); escada tem mais faces que laje', () => {
     const slab = one(42), stair = one(44), cube = one(3);
     assert.ok(verts(slab) === 24 && verts(stair) > verts(slab) && verts(cube) === 24, verts(slab) + ' ' + verts(stair));
-    const v = new Uint8Array(slab.secs[0].vtx); let maxY = 0; for (let i = 1; i < v.length; i += 8) maxY = Math.max(maxY, v[i] - 20);
-    assert.strictEqual(maxY, 1, 'laje de baixo deve ter meio bloco de altura (1 meia-unidade)');
+    const v = new Uint16Array(slab.secs[0].mvtx); let maxY = 0; for (let i = 1; i < v.length; i += 8) maxY = Math.max(maxY, v[i] - 256 - 640);   // viés de 256 + bloco y=10 (10*64)
+    assert.strictEqual(maxY, 32, 'laje de baixo deve ter meio bloco de altura (32 de 64)');
   });
   test('formas: laje = 1 caixa, escada = 2 caixas; ids 42..89 herdam as texturas do material', () => {
-    const cfg = new Function(fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8') + '\nreturn { partBoxes, isPart, BLK, PART0, PART1 };')();
+    const cfg = new Function(modelsSrc + fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8') + '\nreturn { partBoxes, isPart, BLK, PART0, PART1 };')();
     assert.strictEqual(cfg.PART0, 42); assert.strictEqual(cfg.PART1, 97);
     assert.strictEqual(cfg.partBoxes(42).length, 1); assert.strictEqual(cfg.partBoxes(44).length, 2);
     assert.deepStrictEqual(cfg.BLK[62], cfg.BLK[33]);
     assert.ok(!cfg.isPart(41) && !cfg.isPart(98) && cfg.isPart(90) && cfg.isPart(97));
-    const dt = new Function(fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8') + '\nreturn { doorToggled, partBoxes };')();
+    const dt = new Function(modelsSrc + fs.readFileSync(path.join(root, 'js', 'config.js'), 'utf8') + '\nreturn { doorToggled, partBoxes };')();
     for (let id = 90; id <= 97; id++) assert.strictEqual(dt.doorToggled(dt.doorToggled(id)), id, 'porta ' + id);
     assert.ok(dt.doorToggled(90) >= 90 && dt.doorToggled(94) >= 94 && dt.doorToggled(94) <= 97 && dt.doorToggled(90) <= 93);
   });
+  test('models.js: caixas válidas, ids únicos, pares altos e portas consistentes', () => {
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    assert.ok(MD.items.length > 100 && MD.MODEL1 < 4096, 'itens ' + MD.items.length + ' ids até ' + MD.MODEL1);
+    for (const id in MD.box) for (const b of MD.box[id]) {
+      for (let a = 0; a < 3; a++) assert.ok(Number.isInteger(b.b[a]) && Number.isInteger(b.b[a + 3]) && b.b[a] < b.b[a + 3] && b.b[a] > -256 && b.b[a + 3] < 512, 'caixa inválida em ' + id + ' ' + MD.nm[id]);
+      assert.ok(b.l.every((l) => Number.isInteger(l) && l >= 0 && l < MD.LAY0 + MD.TEXN.length), 'camada inválida em ' + id);
+    }
+    for (const id in MD.pair) { const pr = MD.pair[id], other = MD.pair[+id + (pr.dy > 0 ? 0 : 0)]; assert.ok(pr.dy === 1 || pr.dy === -1); assert.ok(MD.box[id]); }
+    for (const id in MD.toggle) assert.strictEqual(MD.toggle[MD.toggle[id]], +id, 'porta ' + id);
+    for (const d of Object.values(MD.byKey)) if (d.tall) for (let k = 0; k < d.ids.length; k++) assert.ok(MD.pair[d.ids[k]].dy === 1 && MD.pair[d.top[k]].dy === -1, d.key);
+    assert.deepStrictEqual(MD.TEXN.slice(-7), ['led', 'ledg', 'ambar', 'lant', 'shade', 'tv_on', 'cook_on']);
+    assert.strictEqual(MD.emL[0], MD.L.led); assert.strictEqual(MD.emL[1], MD.L.cook_on);
+  });
+  test('porta nova tem espessura real (batente de ~4 cm + folha recuada), não é uma folha de papel', () => {
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    const d = MD.byKey.porta_c, boxes = MD.box[d.ids[0][0][0]], leaf = boxes.find((b) => b.b[2] >= 28 && b.b[5] <= 36 && b.b[5] - b.b[2] >= 2 && b.b[3] - b.b[0] >= 28);
+    assert.strictEqual(d.cols, 2); assert.strictEqual(d.rows, 3);
+    assert.ok(leaf && leaf.b[5] - leaf.b[2] <= 4, 'folha fina (~3 cm) no meio do bloco');
+    assert.ok(boxes.filter((b) => b.b[5] - b.b[2] === 64).length >= 1, 'batente com a profundidade total da parede');
+    assert.ok(MD.box[d.ids[0][0][1]].some((b) => b.nc), 'folha aberta não bloqueia a passagem');
+    for (const id in MD.toggle) assert.ok(MD.doorOf[id] && MD.canon[id] !== undefined);
+  });
+  test('uso: lâmpadas/TV/fogão têm par ligado-desligado simétrico; móveis de guardar e assentos têm metadados', () => {
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    for (const id in MD.alt) assert.strictEqual(MD.alt[MD.alt[id]], +id, 'alt ' + id);
+    for (const k of ['spot', 'plafon', 'pendente', 'abajur', 'arandela', 'lum_piso', 'tv', 'tvw', 'fogao', 'cooktop']) {
+      const a = MD.byKey[k], b = MD.byKey[k === 'tv' ? 'tv_l' : k === 'tvw' ? 'tvw_l' : k + (/fogao|cooktop/.test(k) ? '_on' : '_off')];
+      assert.ok(a && b, k); assert.strictEqual(MD.alt[a.ids[0]], b.ids[0], k);
+    }
+    for (const id in MD.usage) assert.ok(MD.usage[id].t && MD.usage[id].k >= 0 && MD.usage[id].k < 4, 'uso ' + id);
+    assert.ok(MD.usage[MD.byKey.geladeira.ids[0]].t === 'storage' && MD.usage[MD.byKey.sofa_m_cinza.ids[0]].t === 'seat' && MD.usage[MD.byKey.cama_c_b.ids[0]].t === 'bed');
+    assert.ok(MD.station[MD.byKey.fogao.ids[0]] === 19 && MD.station[MD.byKey.mesa_u_c.ids[0]] === 18);
+    assert.ok(!MD.items.some((it) => /_off$|_on$|_l$/.test(Object.keys(MD.byKey).find((k) => MD.byKey[k].ids && MD.byKey[k].ids[0] === it.id) || '')), 'variantes escondidas não entram na paleta');
+  });
+  test('mansão: vidros viram painéis finos e a sala tem móveis 3D', () => {
+    const MG = require(path.join(root, 'tools', 'mansion-gen.js')), M = MG.build(), ids = new Set(M.values());
+    assert.ok(!ids.has(9), 'sobrou vidro cúbico');
+    for (const k of ['geladeira', 'fogao', 'sofa_m_cinza', 'cama_c_b', 'vaso', 'pendente']) assert.ok(ids.has(MG.MM.byKey[k].ids[0]) || (MG.MM.byKey[k].ids.length === 4 && MG.MM.byKey[k].ids.some((i) => ids.has(i))), k);
+  });
   test('mundo embutido worlds/mansao.json é um save válido com a mansão', () => {
-    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'mansao-moderna.json'), 'utf8'));
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'mansao-moderna-v3.json'), 'utf8'));
     assert.ok(w.id && w.name && Number.isInteger(w.seed) && w.player && w.inv.slots.length === 36);
     const total = w.edits.reduce((n, e) => n + e[1].length, 0);
     assert.ok(total > 20000, 'edições: ' + total);
-    for (const [k, pairs] of w.edits) for (const [i, id] of pairs) { assert.ok(i >= 0 && i < 16 * 96 * 16 && id >= 0 && id <= 99, 'id ' + id); }
+    for (const [k, pairs] of w.edits) for (const [i, id] of pairs) { assert.ok(i >= 0 && i < 16 * 96 * 16 && id >= 0 && id < 1000, 'id ' + id); }
     assert.ok(/importBundledWorlds/.test(fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8')));
+  });
+  test('mundo embutido do apartamento é um save válido, importado pelo jogo e com portas duplas 2×3', () => {
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'apartamento-moderno-v2.json'), 'utf8'));
+    assert.ok(w.id && w.name && w.player && w.inv.slots.length === 36 && w.inv.slots.filter(Boolean).length > 20);
+    assert.ok(w.edits.reduce((n, e) => n + e[1].length, 0) > 5000);
+    for (const [k, pairs] of w.edits) for (const [i, id] of pairs) assert.ok(i >= 0 && i < 16 * 96 * 16 && id >= 0 && id < 1000, 'id ' + id);
+    assert.ok(/apartamento-moderno-v2/.test(fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8')));
+    const MD = new Function(modelsSrc + 'return makeModels();')(), used = new Set(); for (const [k, pairs] of w.edits) for (const [i, id] of pairs) used.add(id);
+    for (const key of ['porta_c', 'porta_w', 'porta_g']) assert.ok(MD.byKey[key].ids.flat(2).some((id) => used.has(id)), key);
+  });
+  // energia (power.js) num mundo simulado: getBlock/setBlock/swapPair sobre um Map
+  const powerSim = (grid) => {
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    const K = (x, y, z) => x + ',' + y + ',' + z, sim = { MD, grid };
+    const getBlock = (x, y, z) => grid.get(K(x, y, z)) || 0;
+    const setBlock = (x, y, z, id) => { const prev = getBlock(x, y, z); grid.set(K(x, y, z), id); if (prev !== id) sim.powerChanged(x, y, z, prev, id); };
+    const swapPair = (x, y, z, b) => { setBlock(x, y, z, MD.alt[b]); const pr = MD.pair[b]; if (pr) { const ob = getBlock(x, y + pr.dy, z); if (MD.alt[ob] !== undefined) setBlock(x, y + pr.dy, z, MD.alt[ob]); } };
+    const src = fs.readFileSync(path.join(root, 'js', 'power.js'), 'utf8');
+    const r = new Function('MD', 'getBlock', 'setBlock', 'swapPair', 'ready', 'dirtySave', src + '\nreturn { powerChanged, PW };')(MD, getBlock, setBlock, swapPair, true, false);
+    sim.powerChanged = r.powerChanged; sim.PW = r.PW;
+    Object.assign(sim, { getBlock, setBlock, K });
+    return sim;
+  };
+  test('energia: interruptor liga e desliga a lâmpada pelo fio; o fio acende só energizado', () => {
+    const grid = new Map(), S = powerSim(grid), MD = S.MD;
+    const lamp = MD.byKey.spot.ids[0], fio = MD.byKey.fio.ids[0], sw = MD.byKey.interruptor_off.ids[0];
+    S.setBlock(0, 1, 0, lamp);
+    for (let x = 1; x <= 4; x++) S.setBlock(x, 1, 0, fio);
+    S.setBlock(5, 1, 0, sw);                                           // interruptor desligado: a lâmpada apaga
+    assert.ok(!(MD.emit[S.getBlock(0, 1, 0)] > 0), 'lâmpada deveria apagar');
+    S.setBlock(5, 1, 0, MD.alt[S.getBlock(5, 1, 0)]);                  // liga
+    assert.ok(MD.emit[S.getBlock(0, 1, 0)] > 0, 'lâmpada deveria acender');
+    assert.ok(MD.wireOn[S.getBlock(2, 1, 0)], 'fio deveria ficar aceso');
+    S.setBlock(3, 1, 0, 0);                                            // corta o fio: o lado da lâmpada fica sem interruptor e não mexe; o fio que sobrou apaga
+    assert.ok(MD.emit[S.getBlock(0, 1, 0)] > 0 && !MD.wireOn[S.getBlock(1, 1, 0)], 'rede sem interruptor não mexe na luz; fio sem energia apaga');
+  });
+  test('energia: bateria energiza a rede; rede sem interruptor nem bateria não mexe nas luzes', () => {
+    const grid = new Map(), S = powerSim(grid), MD = S.MD;
+    const lampOff = MD.byKey.spot_off.ids[0], fio = MD.byKey.fio.ids[0];
+    S.setBlock(0, 1, 0, lampOff); S.setBlock(1, 1, 0, fio); S.setBlock(2, 1, 0, fio);
+    assert.ok(!(MD.emit[S.getBlock(0, 1, 0)] > 0), 'sem fonte, a luz continua como estava');
+    S.setBlock(3, 1, 0, MD.byKey.bateria.ids[0]);
+    assert.ok(MD.emit[S.getBlock(0, 1, 0)] > 0, 'bateria deveria acender a luz');
+  });
+  test('energia: cabos embutidos de circuitos diferentes lado a lado não se misturam', () => {
+    const grid = new Map(), S = powerSim(grid), MD = S.MD;
+    const spot = MD.byKey.spot.ids[0], sw = MD.byKey.interruptor.ids[0], wall = 3;
+    for (let x = 0; x <= 6; x++) for (const z of [0, 1]) grid.set(S.K(x, 2, z), wall);   // parede de pedra com dois cabos paralelos dentro
+    for (let x = 0; x <= 6; x++) { S.PW.hidden.set(S.K(x, 2, 0), 'a'); S.PW.hidden.set(S.K(x, 2, 1), 'b'); }
+    grid.set(S.K(0, 1, 0), spot); grid.set(S.K(0, 1, 1), spot);             // uma luz embaixo de cada cabo
+    grid.set(S.K(6, 3, 0), sw); grid.set(S.K(6, 1, 1), sw);                 // um interruptor em cada cabo (sem se encostarem)
+    S.setBlock(6, 3, 0, MD.alt[sw]);                                         // desliga o circuito a
+    assert.ok(!(MD.emit[S.getBlock(0, 1, 0)] > 0), 'a luz do circuito a apaga');
+    assert.ok(MD.emit[S.getBlock(0, 1, 1)] > 0, 'a luz do circuito b continua acesa');
+  });
+  // casas prontas com fiação embutida: cada luz obedece a exatamente um interruptor e nenhuma fica sem
+  const checkSwitches = (file, nSw) => {
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', file), 'utf8'));
+    const grid = new Map(), S = powerSim(grid), MD = S.MD;
+    for (const [ck, pairs] of w.edits) { const cx = Math.floor(ck / 65536) - 32768, cz = (ck % 65536) - 32768; for (const [idx, id] of pairs) grid.set(S.K(cx * 16 + (idx & 15), idx >> 8, cz * 16 + ((idx >> 4) & 15)), id); }
+    S.PW.hidden = new Map((w.wires || []).map((e) => (Array.isArray(e) ? e : [e, 0])));
+    const isLamp = (id) => MD.lampLike[id] || (MD.usage[id] && MD.usage[id].t === 'lamp');
+    const lit = () => { const s = new Set(); for (const [k, id] of grid) if (isLamp(id) && MD.emit[id] > 0) s.add(k); return s; };
+    const all = lit(), sws = []; for (const [k, id] of grid) if (MD.switchOn[id]) sws.push(k.split(',').map(Number));
+    assert.strictEqual(sws.length, nSw, 'interruptores ligados: ' + sws.length);
+    const owner = new Map();
+    for (const [x, y, z] of sws) {
+      S.setBlock(x, y, z, MD.alt[S.getBlock(x, y, z)]);
+      const now = lit(); let n = 0; for (const k of all) if (!now.has(k)) { assert.ok(!owner.has(k), 'luz em dois circuitos: ' + k); owner.set(k, 1); n++; }
+      assert.ok(n > 0, 'interruptor que não apaga nada em ' + [x, y, z]);
+      S.setBlock(x, y, z, MD.alt[S.getBlock(x, y, z)]);
+      assert.strictEqual(lit().size, all.size, 'ao religar, todas voltam');
+    }
+    assert.strictEqual(owner.size, all.size, 'luzes sem interruptor: ' + [...all].filter((k) => !owner.has(k)).join(' '));
+  };
+  test('Chalé na Neve: interruptores já ligados às luzes de cada cômodo (fiação embutida)', () => checkSwitches('chale-na-neve-v7.json', 13));
+  test('Loft Industrial: cada luz da casa obedece a exatamente um dos 4 interruptores', () => {
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'loft-industrial-v6.json'), 'utf8'));
+    const grid = new Map(), S = powerSim(grid), MD = S.MD;
+    for (const [ck, pairs] of w.edits) { const cx = Math.floor(ck / 65536) - 32768, cz = (ck % 65536) - 32768; for (const [idx, id] of pairs) grid.set(S.K(cx * 16 + (idx & 15), idx >> 8, cz * 16 + ((idx >> 4) & 15)), id); }
+    const isLamp = (id) => MD.lampLike[id] || (MD.usage[id] && MD.usage[id].t === 'lamp');
+    const lit = () => { const s = new Set(); for (const [k, id] of grid) if (isLamp(id) && MD.emit[id] > 0) s.add(k); return s; };
+    const all = lit(), sws = []; for (const [k, id] of grid) if (MD.switchOn[id]) sws.push(k.split(',').map(Number));
+    assert.strictEqual(sws.length, 4, 'interruptores ligados: ' + sws.length);
+    const owner = new Map();
+    for (const [x, y, z] of sws) {
+      S.setBlock(x, y, z, MD.alt[S.getBlock(x, y, z)]);
+      const now = lit(); for (const k of all) if (!now.has(k)) { assert.ok(!owner.has(k), 'luz em duas redes: ' + k); owner.set(k, 1); }
+      S.setBlock(x, y, z, MD.alt[S.getBlock(x, y, z)]);
+      assert.strictEqual(lit().size, all.size, 'ao religar, todas voltam');
+    }
+    assert.strictEqual(owner.size, all.size, 'luzes sem interruptor: ' + (all.size - owner.size));
+  });
+  test('itens: toda peça da paleta tem receita; todo bloco dos lofts solta um item que está na paleta e é fabricável (exceto naturais)', () => {
+    const vm = require('vm');
+    const ctx = { console, Math, document: { getElementById: () => null, createElement: () => ({ getContext: () => ({}) }) }, window: {}, localStorage: { getItem: () => null, setItem() {} } };
+    vm.createContext(ctx);
+    for (const f of ['models.js', 'config.js', 'items.js']) vm.runInContext(fs.readFileSync(path.join(root, 'js', f), 'utf8'), ctx, { filename: f });
+    const R = vm.runInContext(`({ pal: [...Object.keys(BLK).map(Number).filter((id) => id < 200 && id !== 10 && !isDoor(id) && !(isPart(id) && ((id - PART0) % 6 !== 0 && (id - PART0) % 6 !== 2))), ...MD.items.map((it) => it.id)],
+      rec: RECIPES.map((x) => x.out[0]), items: MD.items.map((it) => it.id), energia: RECIPES.filter((x) => ITEM_CAT[x.out[0]] === 'Energia').map((x) => Object.keys(x.need).map(Number)) })`, ctx);
+    const pal = new Set(R.pal), rec = new Set(R.rec);
+    for (const id of R.items) assert.ok(rec.has(id), 'sem receita: ' + id);
+    for (const need of R.energia) assert.ok(need.includes(102), 'peça de energia deveria pedir ferro');
+    const NATURAIS = new Set([1, 2, 9]);                                  // grama/terra (coleta) e vidro (quebra sem soltar, como no Minecraft)
+    for (const file of ['loft-de-tijolos-v2.json', 'loft-industrial-v6.json']) {
+      const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', file), 'utf8'));
+      const ids = new Set(); for (const [, p] of w.edits) for (const [, id] of p) if (id > 0) ids.add(id);
+      for (const id of ids) {
+        if (NATURAIS.has(id)) continue;
+        const d = vm.runInContext('dropOf(' + id + ', { k: "pick", t: 4 })', ctx);
+        assert.ok(d, file + ': bloco ' + id + ' não solta item');
+        assert.ok(pal.has(d[0]) && rec.has(d[0]), file + ': item ' + d[0] + ' (do bloco ' + id + ') fora da paleta ou sem receita');
+      }
+    }
+  });
+  // personagem (avatar.js): esqueleto, disposição da textura e pintura num canvas falso
+  const avatarSim = () => {
+    const pix = new Map();
+    const fakeCanvas = { width: 0, height: 0, getContext: () => ({ set fillStyle(v) { this._c = v; }, fillRect(x, y) { pix.set(x + ',' + y, this._c); } }) };
+    const src = fs.readFileSync(path.join(root, 'js', 'avatar.js'), 'utf8');
+    const api = new Function('document', src + '\nreturn { avRig, avFaces, avFaceRects, avPaint, AV_UV, AV_TW, AV_TH, AVC };')({ createElement: () => fakeCanvas });
+    return { api, pix };
+  };
+  test('personagem: toda face aponta para dentro da textura e as regiões da skin não se sobrepõem', () => {
+    const { api } = avatarSim(), rig = api.avRig();
+    for (const name in rig) for (const box of rig[name].boxes) {
+      const R = api.avFaceRects(box);
+      for (const f in R) { const [x, y, w, h] = R[f]; assert.ok(x >= 0 && y >= 0 && x + w <= api.AV_TW && y + h <= api.AV_TH, name + ' ' + f + ' fora da textura'); }
+    }
+    const used = new Map();
+    for (const k in api.AV_UV) { const F = api.avFaces(...api.AV_UV[k]); for (const f in F) { const [x0, y0, w, h] = F[f]; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const p = x + ',' + y; assert.ok(!used.has(p), k + '.' + f + ' sobrepõe ' + used.get(p)); used.set(p, k + '.' + f); } } }
+  });
+  test('personagem: resolução do Minecraft (rosto 8×8), olhos de 2 linhas, sem boca; cordões e logo; listras; sola branca', () => {
+    const { api, pix } = avatarSim(); api.avPaint();
+    const at = (key, face, x, y) => { const F = api.avFaces(...api.AV_UV[key])[face]; return pix.get((F[0] + x) + ',' + (F[1] + y)); };
+    assert.deepStrictEqual(api.AV_UV.head, [0, 0, 8, 8, 8]);
+    assert.strictEqual(at('head', 'front', 1, 4), api.AVC.white, 'branco do olho');
+    assert.strictEqual(at('head', 'front', 2, 4), api.AVC.eyeD, 'íris');
+    assert.strictEqual(at('head', 'front', 2, 5), api.AVC.eyeD, 'íris de 2 linhas');
+    for (let x = 0; x < 8; x++) for (const y of [6, 7]) assert.strictEqual(at('head', 'front', x, y), api.AVC.skin, 'sem boca');
+    assert.strictEqual(at('body', 'front', 2, 2), api.AVC.stripe, 'cordão');
+    assert.strictEqual(at('body', 'front', 6, 4), api.AVC.stripe, 'logo');
+    assert.strictEqual(at('armR', 'front', 1, 6), api.AVC.stripe, 'listra da manga');
+    assert.strictEqual(at('armR', 'front', 1, 11), api.AVC.skin, 'mão');
+    assert.strictEqual(at('legR', 'front', 1, 11), api.AVC.sole, 'sola');
+    assert.strictEqual(at('pantsR', 'front', 1, 11), undefined, 'a calça larga não cobre o tênis');
+  });
+  test('mundo embutido Loft Industrial é válido, tem as peças da referência e está registrado no jogo', () => {
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'loft-industrial-v6.json'), 'utf8'));
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    const used = new Set(); for (const [, pairs] of w.edits) for (const [, id] of pairs) { assert.ok(Number.isInteger(id), 'bloco inválido no mundo: ' + id); used.add(id); }
+    const has = (k) => MD.byKey[k].ids.some((i) => used.has(i));
+    assert.ok(w.id === 'w_loft_industrial_v6' && w.player && w.inv.slots.filter(Boolean).length > 20);
+    for (const k of ['lareira_e', 'tv_xl', 'prat_hera', 'sofa2_c_a', 'mesa2_a', 'lanterna_g', 'corrente', 'degrau_z', 'guarda_vidro2', 'ilha_p_fim', 'laje_mez', 'laje_mez_led', 'armario_sup_n', 'torre_p_forno', 'pendente_box', 'banqueta3', 'jl_tL']) assert.ok(has(k), 'falta ' + k);
+    assert.ok(used.has(MD.cubes.conc_pol) && used.has(MD.cubes.tijolo_g) && used.has(MD.cubes.conc_esc));
+    const st = fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8');
+    assert.ok(/loft-industrial-v6/.test(st) && /w_loft_industrial_v6/.test(st));
+  });
+  test('mundo embutido Loft de Tijolos é válido, tem lanternas e tijolo aparente e está registrado no jogo', () => {
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'loft-de-tijolos-v2.json'), 'utf8'));
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    const used = new Set(); for (const [, pairs] of w.edits) for (const [, id] of pairs) used.add(id);
+    assert.ok(w.id === 'w_loft_tijolos_v2' && w.player && w.inv.slots.filter(Boolean).length > 20);
+    assert.ok(used.has(MD.cubes.tijolo_r) && used.has(MD.byKey.lanterna_p.ids[0]) && MD.byKey.cama_c_v.ids.some((i) => used.has(i)) && MD.byKey.sofa_m_verde.ids.some((i) => used.has(i)), 'faltam peças do loft');
+    const st = fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8');
+    assert.ok(/loft-de-tijolos-v2/.test(st) && /w_loft_tijolos_v2/.test(st));
+  });
+  test('mundo embutido do apartamento aconchegante é válido e usa móveis/portas novos', () => {
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'apartamento-aconchegante-v2.json'), 'utf8'));
+    assert.ok(w.id && w.name && w.player && w.inv.slots.filter(Boolean).length > 20 && /apartamento-aconchegante-v2/.test(fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8')));
+    const MD = new Function(modelsSrc + 'return makeModels();')(), used = new Set();
+    for (const [k, pairs] of w.edits) for (const [i, id] of pairs) { assert.ok(i >= 0 && i < 16 * 96 * 16 && id >= 0 && id < 2000, 'id ' + id); used.add(id); }
+    for (const key of ['sofa_m_boucle', 'cadeira_palha', 'cortina', 'baixo_f', 'banheira_e', 'pendente_off', 'sanca', 'poltrona_cognac']) { const d = MD.byKey[key]; assert.ok((d.ids.flat ? d.ids.flat(2) : d.ids).some((id) => used.has(id)), key); }
   });
   test('o jogo não carrega o gerador da mansão (só tools/)', () => {
     for (const f of jsFiles) assert.ok(!/mansionModule/.test(fs.readFileSync(path.join(root, 'js', f), 'utf8')), f);
@@ -686,14 +924,18 @@ test('a superfície é preservada: nenhuma caverna nos 2 blocos do topo', () => 
   });
 });
 test('geração por chunk é rápida o bastante (< 40 ms em média, com cavernas)', () => assert.ok(genMs < 40, genMs.toFixed(1) + ' ms por chunk'));
-test('luz do céu: faces de caverna ficam escuras e o topo exposto fica 100% claro', () => {
+test('volume de luz do chunk: caverna escura (céu baixo) e topo exposto com céu máximo; faces sem escurecimento no vértice', () => {
   assert.ok(caveChunk >= 0, 'nenhum chunk com caverna');
   const [cx, cz] = grid[caveChunk];
   const r = meshChunk(gridData[caveChunk], cx, cz);
-  let min = 255, max = 0;
-  for (const sec of r.secs) if (sec.vtx) { const v = new Uint8Array(sec.vtx); for (let i = 7; i < v.length; i += 8) { min = Math.min(min, v[i]); max = Math.max(max, v[i]); } }
-  assert.strictEqual(max, 255, 'sem face totalmente iluminada');
-  assert.ok(min < 70, 'faces de caverna deveriam ser escuras, mínimo = ' + min);
+  assert.ok(r.light && r.light.byteLength === 16 * HH * 16 * 2, 'faltou o volume de luz do chunk');
+  const lv = new Uint8Array(r.light); let minSky = 255, maxSky = 0;
+  for (let i = 1; i < lv.length; i += 2) { minSky = Math.min(minSky, lv[i]); maxSky = Math.max(maxSky, lv[i]); }
+  assert.strictEqual(maxSky, 255, 'sem célula totalmente exposta ao céu');
+  assert.ok(minSky < 40, 'cavernas deveriam ter céu baixo, mínimo = ' + minSky);
+  let max = 0;
+  for (const sec of r.secs) if (sec.vtx) { const v = new Uint8Array(sec.vtx); for (let i = 7; i < v.length; i += 8) max = Math.max(max, v[i]); }
+  assert.strictEqual(max, 255, 'sem face sem oclusão');
 });
 test('cada face leva o nível de céu nos bits altos do byte de face (0 = exposta, 3 = muito coberta)', () => {
   const [cx, cz] = grid[caveChunk]; const r = meshChunk(gridData[caveChunk], cx, cz);

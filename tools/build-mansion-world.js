@@ -13,11 +13,11 @@ const key = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 // terreno: o mesmo worker que o jogo usa
 const out = [];
 global.self = { postMessage: (d) => out.push(d) };
-new Function(fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8') + '\n;workerMain();')();
+new Function(fs.readFileSync(path.join(root, 'js', 'models.js'), 'utf8') + fs.readFileSync(path.join(root, 'js', 'worker.js'), 'utf8') + '\n;workerMain();')();
 const orig = new Map();
 function chunk(cx, cz) {
   const k = cx + ',' + cz;
-  if (!orig.has(k)) { out.length = 0; self.onmessage({ data: { t: 'gen', cx, cz, k, id: 1, seed: SEED } }); orig.set(k, new Uint8Array(out[0].data)); }
+  if (!orig.has(k)) { out.length = 0; self.onmessage({ data: { t: 'gen', cx, cz, k, id: 1, seed: SEED } }); orig.set(k, new Uint16Array(out[0].data)); }
   return orig.get(k);
 }
 const GROUND = new Set([1, 2, 3, 4, 15, 24, 31]);
@@ -28,7 +28,9 @@ function groundY(x, z) {
 }
 
 // gerador da mansão (coordenadas locais u,v,y; sem rotação: frente = +z)
-const MG = require('./mansion-gen.js');
+// gerador escolhido: `node tools/build-mansion-world.js [seed] [mansao|apartamento|aconchegante]`
+const WHICH = (process.argv[3] || 'mansao').toLowerCase();
+const MG = require(WHICH === 'industrial' ? './loft2-gen.js' : WHICH === 'loft' ? './loft-gen.js' : WHICH === 'aconchegante' ? './apartment2-gen.js' : WHICH === 'apartamento' ? './apartment-gen.js' : './mansion-gen.js');
 const { U0, U1, V0, V1, YB, YT } = MG.bounds;
 const MARGIN = 9;
 
@@ -53,7 +55,7 @@ console.log('seed', SEED, '· mansão em', mx, mz, '· altura', gy, '· pontuaç
 
 // 2) edita as colunas: nivela o terreno do lote (bordas suavizadas), limpa árvores e planta a estrutura
 const fin = new Map();                                     // cópia editável de cada chunk
-function fc(cx, cz) { const k = cx + ',' + cz; if (!fin.has(k)) fin.set(k, new Uint8Array(chunk(cx, cz))); return fin.get(k); }
+function fc(cx, cz) { const k = cx + ',' + cz; if (!fin.has(k)) fin.set(k, new Uint16Array(chunk(cx, cz))); return fin.get(k); }
 const idx = (x, y, z) => (y * 16 + (z & 15)) * 16 + (x & 15);
 const lotDist = (u, v) => Math.max(u < U0 ? U0 - u : u > U1 ? u - U1 : 0, v < V0 ? V0 - v : v > V1 ? v - V1 : 0);
 function targetH(u, v, base) {
@@ -87,17 +89,22 @@ for (const [k, d] of fin) {
 }
 
 // 4) jogador diante do portão e kit inicial
-const px = mx + 0.5, pz = mz + V1 + 5.5, py = targetH(0, V1 + 5, groundY(mx, pz | 0)) + 1.01;
+const SP = MG.spawn;
+const px = SP ? mx + SP.du : mx + 0.5, pz = SP ? mz + SP.dv : mz + V1 + 5.5, py = SP ? gy + SP.dy : targetH(0, V1 + 5, groundY(mx, pz | 0)) + 1.01;
 const slots = new Array(36).fill(null);
-const kit = [[125, 1, 180], [112, 1, 180], [115, 1, 180], [127, 1], [128, 1], [129, 1], [131, 8], [29, 16], [62, 32],
-  [98, 64], [99, 64], [33, 64], [34, 32], [36, 32], [41, 16], [40, 64], [68, 16], [66, 32], [80, 16], [9, 64], [37, 4], [38, 4], [39, 2], [121, 1], [122, 1], [120, 1]];
-kit.forEach((s, i) => { slots[i] = s; });
+const MM = MG.MM, itemId = (key) => { const d = MM.byKey[key]; return d.door ? d.itemId : d.ids[0]; }, cubeId = (key) => MM.cubes[key];
+const kitMansao = [[125, 1, 180], [112, 1, 180], [115, 1, 180], [127, 1], [128, 1], [129, 1],
+  [cubeId('porc_b'), 64], [cubeId('porc_c'), 64], [cubeId('vin_o'), 64], [cubeId('cqueim'), 64], [cubeId('g_branco'), 64], [cubeId('tijolo_b'), 64], [cubeId('ripado_o'), 64], [cubeId('g3d'), 64], [cubeId('cobogo'), 32],
+  ...['baixo_c', 'aereo_c', 'pia_c', 'fogao', 'cooktop', 'geladeira', 'sofa_m_cinza', 'poltrona_azul', 'mesa_u_c', 'cadeira_cinza', 'cama_c_b', 'guarda_c', 'vaso', 'espelho', 'quadro1', 'planta', 'porta_c', 'porta_g', 'janela', 'plafon', 'pendente'].map((k) => [itemId(k), k === 'porta_c' || k === 'porta_g' ? 4 : 8]),
+  [itemId('spot'), 32]];
+const kit = MG.kit ? MG.kit.map(([k, n, d]) => (typeof k === 'number' ? (d ? [k, n, d] : [k, n]) : [k.startsWith('c:') ? cubeId(k.slice(2)) : itemId(k), n])) : kitMansao;
+kit.forEach((s, i) => { if (i < 36) slots[i] = s; });
 const world = {
-  id: 'w_mansao_moderna', name: 'Mansão Moderna', seed: SEED, createdAt: 1767225600000, updatedAt: 1767225600000, v: 2, bundled: true,
-  player: { x: px, y: py, z: pz, yaw: 0, pitch: -0.05, fly: false },
-  inv: { v: 3, slots }, sel: 0, creative: false, timeA: 1.3, weatherMode: 0, edits
+  id: MG.id || 'w_mansao_moderna_v3', name: MG.name || 'Mansão Moderna', seed: SEED, createdAt: 1767225600000, updatedAt: 1767225600000, v: 2, bundled: true,
+  player: { x: px, y: py, z: pz, yaw: SP ? SP.yaw : 0, pitch: SP ? SP.pitch : -0.05, fly: false },
+  inv: { v: 3, slots }, sel: 0, creative: true, timeA: MG.timeA !== undefined ? MG.timeA : 1.3, weatherMode: 0, edits
 };
 fs.mkdirSync(path.join(root, 'worlds'), { recursive: true });
-const file = path.join(root, 'worlds', 'mansao-moderna.json');
+const file = path.join(root, 'worlds', MG.file || 'mansao-moderna-v3.json');
 fs.writeFileSync(file, JSON.stringify(world));
 console.log('edições:', nEd, 'em', edits.length, 'chunks ·', (fs.statSync(file).size / 1024).toFixed(0), 'KB →', path.relative(root, file));

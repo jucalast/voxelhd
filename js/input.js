@@ -39,10 +39,10 @@ document.addEventListener('mousemove', (e) => {
 });
 let dayPaused = false, timeA = 1.15, shadowsOn = true;
 const WEATHER_NAMES = ['Tempo bom', 'Dia frio', 'Chuva fria'];
-let weatherMode = 0, coldAmt = 0, rainAmt = 0, weatherTimer = 180;
+let weatherMode = 0, coldAmt = 0, rainAmt = 0, wetAmt = 0, weatherTimer = 180;
 function cycleWeather() {
   weatherMode = (weatherMode + 1) % 3;
-  weatherTimer = 180;
+  weatherTimer = 180; dirtySave = true;
   toast('Clima: ' + WEATHER_NAMES[weatherMode]);
 }
 document.addEventListener('keydown', (e) => {
@@ -53,19 +53,28 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
+  if (typeof MAP !== 'undefined' && MAP.open) { if (e.code === 'KeyN' || e.code === 'Escape') closeMap(); return; }   // mapa aberto
   if (uiOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeUI(); else uiKey(e); return; }
   keys[e.code] = true;
   if (!locked) return;
   if (e.code === 'KeyE') openUI();
+  if (e.code === 'KeyN') openMap();                                // mapa com teletransporte (map.js)
   if (e.code === 'KeyG') { creative = !creative; toast(creative ? 'Modo criativo' : 'Modo sobrevivência'); updateHotbar(); }
   if (e.code === 'KeyC') cycleWeather();
+  if (e.code === 'KeyL') toggleAllLights();
+  if (e.code === 'KeyK') toggleDirectLights();
   if (e.code === 'KeyO') cycleQuality();
+  if (e.code === 'KeyP' || e.code === 'F5') { e.preventDefault(); OPT.cam = ((OPT.cam || 0) + 1) % 3; saveOptions(); toast(['Primeira pessoa', 'Terceira pessoa (por trás)', 'Terceira pessoa (de frente)'][OPT.cam]); }
+  if (e.code === 'KeyV') {
+    if (!POST.on) toast('Visual cinematográfico indisponível nesta placa de vídeo');
+    else { OPT.cine = !OPT.cine; saveOptions(); toast(OPT.cine ? 'Visual cinematográfico (bloom, raios de luz, tons quentes)' : 'Visual clássico'); }
+  }
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) setSel(n - 1); }
   if (e.code === 'Equal' || e.code === 'NumpadAdd') { R = Math.min(20, R + 1); OPT.dist = R; saveOptions(); }
   if (e.code === 'Minus' || e.code === 'NumpadSubtract') { R = Math.max(3, R - 1); OPT.dist = R; saveOptions(); }
-  if (e.code === 'KeyT') dayPaused = !dayPaused;
-  if (e.code === 'KeyY') timeA += Math.PI * 2 / 24;
+  if (e.code === 'KeyT') { dayPaused = !dayPaused; dirtySave = true; toast(dayPaused ? 'Relógio parado' : 'Relógio andando'); }
+  if (e.code === 'KeyY') { timeA += Math.PI * 2 / 24; dirtySave = true; }
   if (e.code === 'KeyB') shadowsOn = !shadowsOn;
   if (e.code === 'KeyH') document.body.classList.toggle('nohud');
   if (e.code === 'KeyM') { muted = !muted; if (master) master.gain.value = muted ? 0 : OPT.volume; }
@@ -76,7 +85,7 @@ document.addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('wheel', (e) => { if (locked) setSel(sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-let held = -1, holdT = 0, target = null, brk = null, breakCool = 0, ignite = null, ignSndT = 0;
+let held = -1, holdT = 0, target = null, brk = null, breakCool = 0, ignite = null, ignSndT = 0, breakChain = false, brkFxT = 0;
 const brkEl = document.getElementById('brk'), brkBar = brkEl.firstChild;
 function spawnSpark(x, y, z, n) {
   if (!window._sparks) window._sparks = [];
@@ -91,8 +100,11 @@ function spawnSpark(x, y, z, n) {
 function mineBlock(x, y, z) {
   const b = getBlock(x, y, z); if (b <= 0 || b === 10) return;
   const tool = selTool(), toolId = selItem();
-  setBlock(x, y, z, 0); sndBreak(b);
-  if (isDoor(b)) { const oy = b >= 94 ? y - 1 : y + 1; if (isDoor(getBlock(x, oy, z))) setBlock(x, oy, z, 0); }   // a porta some inteira (1 item)
+  if (MD.usage[b] && MD.usage[b].t === 'storage') dumpContainer(x, y, z, b);       // o conteúdo do armário cai no chão
+  if (isDoor(b)) removeDoor(x, y, z, b);
+  setBlock(x, y, z, 0); sndBreak(b); spawnDebris(x, y, z, b, 16);
+  const pr = MD.pair[b];                                                           // porta, geladeira, guarda-roupa...: somem inteiros (1 item)
+  if (pr && MD.pair[getBlock(x, y + pr.dy, z)]) setBlock(x, y + pr.dy, z, 0);
   if (!creative) {
     const d = dropOf(b, tool);
     if (d) spawnDrop(d[0], d[1], x + 0.5, y + 0.5, z + 0.5);   // o item cai no chão e é coletado ao chegar perto
@@ -101,51 +113,75 @@ function mineBlock(x, y, z) {
     if (tool && (HARD[b] || 0) > 0 && invDamage(sel, 1)) { toast(NAMES[toolId] + ' quebrou!'); puff(500, 0.25, 0.7, 0.8); }
   }
 }
-// abre/fecha a porta clicada (e a outra metade)
-function toggleDoor(x, y, z) {
-  const b = getBlock(x, y, z); if (!isDoor(b)) return false;
-  const oy = b >= 94 ? y - 1 : y + 1, ob = getBlock(x, oy, z);
-  setBlock(x, y, z, doorToggled(b));
-  if (isDoor(ob)) setBlock(x, oy, z, doorToggled(ob));
-  puff(b < 94 && (b - DOOR0) < 2 ? 420 : 380, 0.12, 0.5, 0.8);
-  return true;
+// direção da frente do móvel: voltada para o jogador (ou para fora da parede clicada) -> rotação 0..3 (+z, +x, -z, -x)
+function facingK(wallN) {
+  const fx = wallN ? wallN[0] : Math.sin(P.yaw), fz = wallN ? wallN[1] : Math.cos(P.yaw);
+  return Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 1 : 3) : (fz > 0 ? 0 : 2);
 }
-function placeDoor() {
+const freeCell = (x, y, z) => { const q = getBlock(x, y, z); return q === 0 || isPlant(q) || q === 10; };
+const hitsPlayer = (x, y, z) => x + 1 > P.x - HALF && x < P.x + HALF && z + 1 > P.z - HALF && z < P.z + HALF && y + 1 > P.y && y < P.y + HGT;
+// coloca móvel/porta/eletro (models.js): gira para o jogador, peças altas ocupam 2 blocos
+function placeModel(d) {
   const { px: x, py: y, pz: z } = target;
-  const free = (yy) => { const q = getBlock(x, yy, z); return q === 0 || isPlant(q); };
-  if (!free(y) || !free(y + 1) || solid(getBlock(x, y - 1, z)) === false) return;
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), xWall = Math.abs(fx) > Math.abs(fz);   // olhando em x => parede com normal x
-  const k = xWall ? 2 : 0;
-  setBlock(x, y, z, DOOR0 + k); setBlock(x, y + 1, z, 94 + k); sndPlace(7);
+  if (!freeCell(x, y, z) || hitsPlayer(x, y, z)) return;
+  let wn = null;
+  if (d.wall) { const nx = x - target.x, nz = z - target.z; if (nx || nz) wn = [nx, nz]; }
+  if (d.door) {
+    if (!placeDoorModel(d, x, y, z)) { toast('Sem espaço: a porta ocupa ' + d.cols + ' de largura × ' + d.rows + ' de altura'); return; }
+  } else {
+    const k = d.rot ? facingK(wn) : 0;
+    if (d.tall && !freeCell(x, y + 1, z)) return;
+    setBlock(x, y, z, d.ids[k]); if (d.tall) setBlock(x, y + 1, z, d.top[k]);
+    sndPlace(d.ids[0]);
+  }
   if (!creative) invTakeSlot(sel, 1);
 }
 function placeBlock(dir) {
   if (useBucket(dir || cam.f)) return;
   if (!target) return;
-  if (toggleDoor(target.x, target.y, target.z)) return;
-  if (selItem() === 131) { placeDoor(); return; }
+  if (!(keys.ShiftLeft || keys.ShiftRight) && useBlock(target)) return;       // usar porta/eletro/móvel (Shift+clique coloca ao lado)
   let id = selItem();
-  if (id === undefined || id >= 100) return;
+  if (id === undefined || !placeable(id)) return;
+  if (MD.item[id]) { placeModel(MD.item[id]); return; }
   const { px: x, py: y, pz: z } = target, b = getBlock(x, y, z);
-  if (isPart(id)) {                                    // laje: em cima se clicou na metade de cima/embaixo de um bloco; escada: sobe na direção do olhar
+  // como no Minecraft, o resultado depende da FACE clicada: normal da face (nx,ny,nz) e altura do clique dentro do bloco
+  const nx = target.px - target.x, ny = target.py - target.y, nz = target.pz - target.z, fyr = target.hy - Math.floor(target.hy);
+  const upper = ny < 0 || (ny === 0 && fyr > 0.5);      // base de um bloco (ou metade de cima do lado) -> peça na metade de cima
+  if (isPart(id) && id <= STAIR1) {                    // laje: em cima se clicou na base ou na metade de cima do lado; escada: vira para o jogador e fica de cabeça para baixo na metade de cima
     const k = (id - PART0) % 6, base = id - k;
-    if (k < 2) id = base + ((target.py < target.y || (target.py === target.y && target.hy - Math.floor(target.hy) > 0.5)) ? 1 : 0);
-    else { const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); id = base + 2 + (Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 0 : 1) : (fz > 0 ? 2 : 3)); }
+    if (k < 2) {
+      const tb = getBlock(target.x, target.y, target.z);   // laje sobre a metade livre de uma laje igual = bloco inteiro (laje dupla)
+      if (isPart(tb) && tb <= STAIR1 && (tb - PART0) % 6 < 2 && Math.floor((tb - PART0) / 6) === Math.floor((id - PART0) / 6)) {
+        const kb = (tb - PART0) % 6;
+        if ((ny > 0 && kb === 0) || (ny < 0 && kb === 1) || (ny === 0 && ((kb === 0 && fyr > 0.5) || (kb === 1 && fyr <= 0.5)))) {
+          setBlock(target.x, target.y, target.z, PART_MATS[Math.floor((tb - PART0) / 6)]); sndPlace(id);
+          if (!creative) invTakeSlot(sel, 1);
+          return;
+        }
+      }
+      id = base + (upper ? 1 : 0);
+    } else {
+      const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); id = base + 2 + (Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 0 : 1) : (fz > 0 ? 2 : 3));
+      if (upper && MD.stairInv[id]) id = MD.stairInv[id];
+    }
+  } else if (MD.pillar[id]) {                          // tronco e coluna: o eixo segue a face clicada (topo/base = em pé, lado = deitado)
+    if (nx !== 0) id = MD.pillar[id][0]; else if (nz !== 0) id = MD.pillar[id][1];
   }
   if (b !== 0 && b !== 10 && !isPlant(b)) return;
-  if (!isPlant(id) && x + 1 > P.x - HALF && x < P.x + HALF && z + 1 > P.z - HALF && z < P.z + HALF && y + 1 > P.y && y < P.y + HGT) return;
+  if (!isPlant(id) && hitsPlayer(x, y, z)) return;
   setBlock(x, y, z, id); sndPlace(id);
   if (!creative) invTakeSlot(sel, 1);   // consome da pilha que está na mão
 }
 canvas.addEventListener('mousedown', (e) => {
   if (!locked || touchMode) return;
   if (e.button === 2) {
-    if (selItem() === 106) { held = 3; }
+    if (selItem() === 132 && refuelLantern()) { /* lanterna de mão: reabastece com carvão */ }
+    else if (selItem() === 106) { held = 3; }
     else { placeBlock(); held = 2; holdT = 0.28; }
   } else if (e.button === 0) {
-    held = 0;
-    if (creative && target) { mineBlock(target.x, target.y, target.z); breakCool = 0.08; }
+    // clique esquerdo sempre quebra (como no Minecraft); usar é no clique direito
+    held = 0; breakChain = false;                     // o 1º bloco leva o tempo cheio; segurando, os seguintes saem mais rápido (criativo)
   }
-  else if (e.button === 1 && target) { const i = invFindHotbar(getBlock(target.x, target.y, target.z)); if (i >= 0) setSel(i); }
+  else if (e.button === 1 && target) { const tb = getBlock(target.x, target.y, target.z), i = invFindHotbar(MD.canon[tb] !== undefined ? MD.canon[tb] : tb); if (i >= 0) setSel(i); }
 });
 document.addEventListener('mouseup', () => { held = -1; brk = null; ignite = null; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a'; });

@@ -15,10 +15,12 @@ const NAMES = {
   115: 'Machado de ferro', 116: 'Pá de madeira', 117: 'Pá de pedra', 118: 'Pá de ferro', 119: 'Picareta de diamante',
   120: 'Chave dourada', 121: 'Taça de ouro', 122: 'Coroa real',
   123: 'Espada de madeira', 124: 'Espada de pedra', 125: 'Espada de ferro', 126: 'Espada de diamante',
-  127: 'Bússola', 128: 'Relógio', 129: 'Balde', 130: 'Balde com água', 131: 'Porta',
+  127: 'Bússola', 128: 'Relógio', 129: 'Balde', 130: 'Balde com água', 131: 'Porta', 132: 'Lanterna de mão',
   90: 'Porta', 91: 'Porta', 92: 'Porta', 93: 'Porta', 94: 'Porta', 95: 'Porta', 96: 'Porta', 97: 'Porta',
   98: 'Concreto branco', 99: 'Concreto grafite'
 };
+for (const id in MD.nm) NAMES[id] = MD.nm[id];                         // móveis, eletros, revestimentos... (models.js)
+const ITEM_CAT = {}; for (const it of MD.items) ITEM_CAT[it.id] = it.cat;   // categoria de cada item novo (paleta criativa e fabricação)
 // lajes e escadas (ids 42..89): nomes e propriedades herdados do material
 const PART_LABEL = ['tábuas', 'pedregulho', 'tijolos de pedra', 'mármore', 'mogno', 'tijolos', 'ardósia', 'arenito'];
 const PART_CANON = (id) => { const k = (id - PART0) % 6; return id - k + (k >= 2 ? 2 : 0); };   // item que o bloco solta
@@ -42,6 +44,7 @@ const BEST_TOOL = {
   33: 'pick', 34: 'pick', 35: 'pick', 37: 'pick', 38: 'pick', 39: 'pick', 40: 'axe', 98: 'pick', 99: 'pick',
   90: 'axe', 91: 'axe', 92: 'axe', 93: 'axe', 94: 'axe', 95: 'axe', 96: 'axe', 97: 'axe'
 };
+for (const id in MD.hard) { HARD[id] = MD.hard[id]; BEST_TOOL[id] = MD.tool[id]; }
 const MINTIER = { 3: 1, 8: 1, 16: 1, 19: 1, 20: 1, 21: 2, 22: 3, 23: 3, 24: 1, 25: 1, 33: 1, 34: 1, 35: 1, 37: 3, 38: 2, 39: 3, 98: 1, 99: 1 };
 for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) {   // dureza/ferramenta/nível iguais aos do material
   const id = PART0 + m * 6 + k, mat = PART_MATS[m];
@@ -50,7 +53,7 @@ for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) {   // du
 function dropOf(id, tool) {
   const tier = tool && tool.k === 'pick' ? tool.t : 0;
   if ((MINTIER[id] || 0) > tier) return null;
-  if (isDoor(id)) return [131, 1];
+  if (MD.canon[id] !== undefined) return [MD.canon[id], 1];   // móveis/portas: solta o item (porta e móvel alto saem inteiros)
   if (isPart(id)) return [PART_CANON(id), 1];
   switch (id) {
     case 1: return [2, 1];
@@ -82,6 +85,7 @@ const RECIPES = [
   { out: [113, 1], need: { 7: 3, 100: 2 }, st: 18 }, { out: [114, 1], need: { 8: 3, 100: 2 }, st: 18 }, { out: [115, 1], need: { 102: 3, 100: 2 }, st: 18 },
   { out: [116, 1], need: { 7: 1, 100: 2 }, st: 18 }, { out: [117, 1], need: { 8: 1, 100: 2 }, st: 18 }, { out: [118, 1], need: { 102: 1, 100: 2 }, st: 18 },
   { out: [29, 2], need: { 101: 1, 100: 2 }, st: 18 },
+  { out: [132, 1], need: { 102: 1, 101: 1, 9: 1 }, st: 18, name: 'Lanterna de mão (queima carvão; clique direito com carvão reabastece)' },
   { out: [25, 4], need: { 3: 4 }, st: 18 },
   { out: [24, 2], need: { 4: 4 }, st: 18 },
   { out: [17, 1], need: { 7: 6, 100: 3 }, st: 18 },
@@ -120,6 +124,27 @@ for (let m = 0; m < PART_MATS.length; m++) {                       // receitas: 
   const base = PART0 + m * 6, mat = PART_MATS[m];
   RECIPES.push({ out: [base, 6], need: { [mat]: 3 }, st: 18, name: 'Lajes de ' + PART_LABEL[m] }, { out: [base + 2, 4], need: { [mat]: 6 }, st: 18, name: 'Escadas de ' + PART_LABEL[m] });
 }
+// ---- móveis, eletros, revestimentos e luz (models.js): receitas simples na bancada ----
+{
+  const FLOOR_NEED = { porc_b: { 98: 1, 4: 1 }, porc_g: { 98: 1, 8: 1 }, porc_c: { 33: 2 }, porc_m: { 33: 1, 101: 1 }, cqueim: { 98: 1, 3: 1 }, cqueim_d: { 99: 1, 3: 1 }, deck: { 7: 2, 100: 1 } };
+  const CAT_NEED = { Cozinha: { 7: 3, 102: 1 }, Sala: { 7: 3, 105: 3 }, Quarto: { 7: 4, 105: 4 }, Banheiro: { 98: 2, 102: 1 }, Luz: { 101: 1, 102: 1, 9: 1 }, Portas: { 7: 6, 9: 1 }, Decoração: { 7: 1, 105: 2 } };
+  const key = {}; for (const k in MD.cubes) key[MD.cubes[k]] = k;
+  for (const it of MD.items) {
+    if (MD.rawNeed[it.id]) { RECIPES.push({ out: [it.id, MD.rawNeed[it.id].n], need: MD.rawNeed[it.id].need, st: 18, name: it.name }); continue; }
+    const d = MD.item[it.id]; let need;
+    if (!d) {
+      const k = key[it.id], CONDUITE = { cond_conc: 'conc_esc', cond_forro: 'forro_l', cond_piso: 'conc_pol', cond_tijolo: 'tijolo_r' };
+      if (CONDUITE[k]) { RECIPES.push({ out: [it.id, 4], need: { [MD.cubes[CONDUITE[k]]]: 4, 102: 1 }, st: 18, name: it.name }); continue; }   // conduíte: 4 blocos do mesmo material + 1 lingote de ferro
+      need = FLOOR_NEED[k] || (it.cat === 'Pisos' ? { 7: 2, 105: 1 } : { 98: 1, 4: 1 }); RECIPES.push({ out: [it.id, 4], need, st: 18, name: it.name }); continue;
+    }
+    need = Object.assign({}, CAT_NEED[it.cat] || { 7: 4 });
+    if (/forno|geladeira|fogao|cooktop|lavadora|microondas|coifa|tv/.test(d.key)) need = { 102: 6, 9: 2, 101: 2 };
+    if (d.tall || d.door) for (const k in need) need[k] *= 2;
+    const ENERGIA = { fio: [{ 102: 1, 101: 1 }, 16], interruptor: [{ 102: 1, 98: 1 }, 2], bateria: [{ 102: 2, 101: 4, 103: 1 }, 1], laje_mez_c: [{ 99: 2, 102: 1 }, 4] };   // ferro + carvão
+    if (ENERGIA[d.key]) { RECIPES.push({ out: [it.id, ENERGIA[d.key][1]], need: ENERGIA[d.key][0], st: 18, name: it.name }); continue; }
+    RECIPES.push({ out: [it.id, 1], need, st: 18, name: it.name });
+  }
+}
 const STATION_NAME = { 18: 'bancada', 19: 'fornalha' };
 
 // (inventário: ver inventory.js)
@@ -130,10 +155,48 @@ function line(x0, y0, x1, y1) {
   const pts = []; let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
   for (; ;) { pts.push([x0, y0]); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } return pts;
 }
+const _tileCv = {};
+function tileCanvas(l) {
+  if (_tileCv[l]) return _tileCv[l];
+  const c = document.createElement('canvas'); c.width = c.height = TS;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(tilePixels[l]), TS, TS), 0, 0);
+  return (_tileCv[l] = c);
+}
+// ícone 3D do móvel: projeção isométrica das caixas, cada face com a própria textura (as caixas vêm de MD.box)
+function modelIcon(id, g) {
+  const d = MD.item[id], parts = [];
+  const add = (ids, y0, x0) => { for (const bo of MD.box[ids]) { const b = bo.b.slice(); b[0] += x0 || 0; b[3] += x0 || 0; parts.push({ bo: Object.assign({}, bo, { b }), y0 }); } };
+  if (d.door) { for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) add(d.ids[r][c][0], r * 64, c * 64); } else { add(id, 0); if (d.tall) add(d.top[0], 64); }
+  const C = 0.866, S = 0.5;                                  // isométrica: x vai à direita-baixo, z à esquerda-baixo
+  const pj = (x, y, z) => [(x - z) * C, (x + z) * S - y];
+  let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
+  for (const { bo, y0 } of parts) { const b = bo.b; for (const x of [b[0], b[3]]) for (const y of [b[1] + y0, b[4] + y0]) for (const z of [b[2], b[5]]) { const q = pj(x, y, z); mnx = Math.min(mnx, q[0]); mxx = Math.max(mxx, q[0]); mny = Math.min(mny, q[1]); mxy = Math.max(mxy, q[1]); } }
+  const sc = Math.min(28 / (mxx - mnx), 28 / (mxy - mny)), ox = 16 - (mnx + mxx) / 2 * sc, oy = 16 - (mny + mxy) / 2 * sc;
+  const P = (x, y, z) => { const q = pj(x, y, z); return [q[0] * sc + ox, q[1] * sc + oy]; };
+  parts.sort((a, b) => { const A = a.bo.b, B = b.bo.b; return (A[0] + A[3] + A[2] + A[5] + 2 * (A[1] + A[4] + a.y0 * 2)) - (B[0] + B[3] + B[2] + B[5] + 2 * (B[1] + B[4] + b.y0 * 2)); });
+  const face = (img, o, u, v, sx, sy, sw, sh, shade) => {
+    g.save(); g.setTransform((u[0] - o[0]) / sw, (u[1] - o[1]) / sw, (v[0] - o[0]) / sh, (v[1] - o[1]) / sh, o[0], o[1]);
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh); g.restore();
+    if (shade) { g.fillStyle = shade; g.beginPath(); const e = [o, u, [u[0] + v[0] - o[0], u[1] + v[1] - o[1]], v]; g.moveTo(e[0][0], e[0][1]); for (let i = 1; i < 4; i++) g.lineTo(e[i][0], e[i][1]); g.closePath(); g.fill(); }
+  };
+  for (const { bo, y0 } of parts) {
+    const [x0, ya, z0, x1, yb, z1] = bo.b, y2 = ya + y0, y3 = yb + y0, T = (f) => tileCanvas(bo.l[f]), fit = (f) => (bo.fit >> f) & 1;
+    // frente (+z): u para +x, v para baixo
+    { const w = (x1 - x0) / 64 * TS, h = (y3 - y2) / 64 * TS, ft = fit(4);
+      face(T(4), P(x0, y3, z1), P(x1, y3, z1), P(x0, y2, z1), ft ? 0 : x0 / 64 * TS, ft ? 0 : (1 - (yb) / 64) * TS, ft ? TS : w, ft ? TS : h, 'rgba(0,0,0,.10)'); }
+    // lado (+x): u para -z
+    { const w = (z1 - z0) / 64 * TS, h = (y3 - y2) / 64 * TS, ft = fit(0);
+      face(T(0), P(x1, y3, z1), P(x1, y3, z0), P(x1, y2, z1), ft ? 0 : (1 - z1 / 64) * TS, ft ? 0 : (1 - yb / 64) * TS, ft ? TS : w, ft ? TS : h, 'rgba(0,0,0,.34)'); }
+    // topo: u para +x, v para +z
+    { const w = (x1 - x0) / 64 * TS, h = (z1 - z0) / 64 * TS, ft = fit(2);
+      face(T(2), P(x0, y3, z0), P(x1, y3, z0), P(x0, y3, z1), ft ? 0 : x0 / 64 * TS, ft ? 0 : z0 / 64 * TS, ft ? TS : w, ft ? TS : h, 'rgba(255,255,255,.12)'); }
+  }
+}
 function iconOf(id) {
   if (iconCache[id]) return iconCache[id];
   const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-  if (id < 100) {
+  if (MD.item[id] && id !== 131) { modelIcon(id, x); }
+  else if (id < 100 || MD.blk[id]) {
     x.putImageData(new ImageData(new Uint8ClampedArray(tilePixels[BLK[id][2]]), TS, TS), 0, 0);
     if (isPart(id) && id <= STAIR1) { x.clearRect(0, 0, 32, 16); if ((id - PART0) % 6 >= 2) x.clearRect(0, 0, 16, 32); }   // laje = metade de baixo · escada = degrau
   } else {
@@ -175,6 +238,10 @@ function iconOf(id) {
     }
     else if (id === 131) {                                                 // porta
       g.fillStyle = '#5a3a20'; g.fillRect(4, 1, 8, 14); g.fillStyle = '#7a5230'; g.fillRect(5, 2, 6, 5); g.fillRect(5, 8, 6, 6); g.fillStyle = '#9ad0e8'; g.fillRect(6, 3, 4, 3); P([[10, 9], [10, 10]], '#e0b030');
+    }
+    else if (id === 132) {                                                 // lanterna de mão: alça, tampa, vidro âmbar com chama, base
+      P(line(6, 1, 10, 1), '#2a2a30'); P([[5, 2], [11, 2]], '#2a2a30'); g.fillStyle = '#2a2a30'; g.fillRect(5, 3, 7, 2); g.fillRect(5, 12, 7, 2);
+      g.fillStyle = '#ffb648'; g.fillRect(6, 5, 5, 7); g.fillStyle = '#fff2a8'; g.fillRect(8, 7, 2, 3); P([[5, 5], [5, 11], [11, 5], [11, 11], [5, 8], [11, 8]], '#2a2a30');
     }
     else if (id === 106) { handle(3, 13, 11, 5); handle(6, 12, 13, 8); P([[11, 4], [12, 3], [12, 5], [13, 4]], '#ff9922'); P([[11, 5], [12, 4]], '#fff088'); }
     else if (TOOL[id]) {

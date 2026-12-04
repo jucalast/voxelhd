@@ -88,6 +88,7 @@ mapa de sombras reaproveitado entre quadros e buffers reutilizados (sem alocaç�
 
 ```
 index.html          marcação da página e ordem de carregamento dos scripts
+js/models.js        blocos 3D (caixas), móveis, portas, revestimentos: makeModels() é compartilhada com o worker
 css/style.css       estilos base (HUD de depuração, mira, toque, erro)
 css/gui.css         tema de jogo: painéis de madeira, botões de pedra, slots, menu, inventário
 js/
@@ -132,14 +133,59 @@ restrições de módulos ES em `file://`. O worker é serializado em `Blob` pelo
 - **Materiais**: mármore, coluna, ardósia, carpete real, blocos de ouro/ferro/diamante, mogno, vitral.
 - **Portas** (ids 90–97, item 131): clique para abrir/fechar; colisão exata; concreto branco/grafite (98, 99).
 
+## Blocos 3D modernos (js/models.js)
+
+Móveis, eletros, portas, janelas e luminárias são **blocos compostos por caixas** desenhadas em **centímetros reais** (resolução de 1/64 de bloco ≈ 1,6 cm; vértices de 16 bits numa passada própria), com colisão e mira exatas. Nada é uma folha de papel: portas têm batente com a profundidade da parede, folha recuada e maçaneta nos dois lados; armários têm rodapé recuado, portas, puxadores e tampo com beiral; a pia tem cuba de inox escavada no tampo.
+
+- **Revestimentos (cubos)**: 10 pisos (porcelanato branco/cinza/Carrara/Marquina, vinílico carvalho/nogueira/cinza, cimento queimado claro/escuro, deck) e 12 paredes (gesso liso em 6 cores, tijolinho branco, ripado carvalho/nogueira, revestimento 3D, cobogó vazado). Pisos têm forro branco por baixo.
+- **Medidas reais** (pesquisa): bancada 90 cm × 60 cm de profundidade com tampo de 3 cm e beiral, armários suspensos de 33 cm a 1,5 m, geladeira 90×180×70, cooktop de 60 cm com 3 cm de espessura, sofá de 3 lugares com assento a 43 cm, mesa a 75 cm, cadeira com assento a 45 cm, cama com estrado de 35 cm e colchão de 25 cm, vaso com assento a 41 cm, TV 43" de 96×54 cm, abajur/lâmpadas/torneira em escala. Frentes sem puxador (perfil gola), acabamentos canelado, bouclé, couro, veludo, palhinha, travertino, terrazzo e concreto aparente.
+- **Cozinha**: armários baixo/aéreo/torre/gaveteiro/pia em branco, carvalho e grafite; fogão com forno e cooktop, torre de forno + micro-ondas, geladeira inox, máquina de lavar, coifa e duto, torneira, tampos de quartzo/granito.
+- **Sala, quarto, banheiro**: sofás modulares (meio, pontas, cantos) em 3 tecidos, poltronas, mesas (inteira/canto/meio), cadeiras, racks, TVs (ligadas emitem luz), estante, camas (cabeceira + pé), criado-mudo, guarda-roupas, vaso, cuba, chuveiro, banheira modular, espelhos, quadros, tapetes, plantas.
+- **Iluminação interna realista**: a luz do céu é propagada (céu aberto = 8, cai 1 por bloco ao entrar por janelas e portas; lajes e paredes barram), então os cômodos têm gradiente a partir das janelas e ficam escuros no fundo; à noite, com as luzes apagadas, só resta o luar e o brilho das TVs. Luz dinâmica de lâmpada não atravessa parede. Tecla **`L`** apaga/acende todas as luzes ao redor (raio 40); **`K`** alterna só as luzes diretas (spots, plafons, pendentes), deixando as indiretas (sancas de LED, abajures, arandelas, luminárias de piso).
+- **Luz**: spot embutido, plafon, pendente (2 blocos), abajur, arandela, luminária de piso: iluminam de verdade (luz branco-quente).
+- **Portas e vidros**: portas de carvalho, branca e de vidro com esquadria preta (2 blocos, abrem com clique); janela, vidro fixo (base/meio/topo) e montante.
+- **Usar (js/interact.js)**: clique direito ou esquerdo, inclusive no modo criativo, na **frente** do móvel (`Shift`+clique quebra ou coloca ao lado). Portas abrem em qualquer face; **portas novas são duplas, 2 de largura × 3 de altura**. Spots, plafons, pendentes, abajures e arandelas ligam/desligam; TVs ligam; fogão e cooktop acendem as bocas (emissivas) e **assam carne crua** na mão (forno e micro-ondas também); armários, gaveteiros, geladeira, guarda-roupa, rack, estante e criado-mudo **guardam itens** (27 slots, salvos com o mundo; o conteúdo cai ao quebrar); sofás, poltronas, cadeiras e banquetas **sentam** (qualquer tecla de movimento levanta); cama **pula a noite**; torneira enche o balde; vaso e máquina de lavar têm som. Mesas e balcões valem como **bancada**; fogão, cooktop, forno e micro-ondas valem como **fornalha** para as receitas.
+- **Como colocar**: a frente do móvel gira para você; itens de parede (quadros, espelho, TV de parede, arandela) grudam na face clicada; peças altas ocupam 2 blocos e saem inteiras ao quebrar. No modo criativo (`E`) a paleta tem abas por categoria.
+- **Dados**: ids 200+ (os blocos usam `Uint16Array`); texturas novas em `js/textures-modern.js` (camadas 51+, ordem definida em `models.js`); cubos em oitavos de bloco (8 bytes/vértice) e móveis em 64avos (16 bytes/vértice). Os ids dos móveis são **congelados** (`FROZEN` em `models.js`): nunca reordene nem apague chaves; itens novos entram no fim e mundos salvos continuam válidos.
+
 ## Mundo "Mansão Moderna" (no banco, não no código)
 
-A mansão **não é gerada pelo jogo**. Ela é um save comum (`worlds/mansao-moderna.json`: seed + edições de blocos) montado por `node tools/build-mansion-world.js [seed]`
+A mansão **não é gerada pelo jogo**. Ela é um save comum (`worlds/mansao-moderna-v3.json`: seed + edições de blocos) montado por `node tools/build-mansion-world.js [seed]`
 (projeto em `tools/mansion-gen.js`). No primeiro acesso o jogo importa o arquivo para o IndexedDB (`importBundledWorlds`, uma vez por navegador) e abre esse mundo; depois ele é editável e salvo como qualquer outro.
 
 Casa moderna de 2 andares com paredes de vidro, concreto branco/grafite e madeira: sala (sofá, TV, mesa de centro), jantar (mesa e cadeiras), cozinha (balcões, ilha, fogão, geladeira), escritório, banheiro (banheira), despensa,
 2 quartos com cama/guarda-roupa/escrivaninha, biblioteca/lounge, terraço com braseiro, **piscina**, garagem, jardim com muro e portão, e um **porão** com cinema, adega, sala de jogos e o **COFRE**
 (sala de blocos de ferro com ouro e diamante; porta no fundo do porão, à direita de quem desce a escada da despensa). Todas as portas abrem e fecham ao clicar.
+
+## Mundo "Apartamento Moderno"
+
+Segundo mundo embutido (`worlds/apartamento-moderno-v2.json`, gerado por `node tools/build-mansion-world.js 2024 apartamento` a partir de `tools/apartment-gen.js`): apartamento de ~160 m² num andar elevado de um prédio, com corredor de acesso (você nasce diante da porta de entrada), hall com aparador e espelhos, sala com TV na parede ripada, sofá, tapete e mesa de centro, jantar com pendentes, cozinha em linha (geladeira, fogão com coifa, pia, micro-ondas), quarto casal com cama, criados, arandelas e guarda-roupa, escritório com estante, banheiro com box, lavanderia e varanda com sofá e mesa. Portas duplas 2×3 e fachada de vidro piso a teto. Tudo funciona como na mansão (clique usa os móveis).
+
+## Mundo "Apartamento Aconchegante"
+
+Terceiro mundo embutido (`worlds/apartamento-aconchegante.json`, `node tools/build-mansion-world.js 2024 aconchegante`, gerador `tools/apartment2-gen.js`), estilo japandi: piso de carvalho, travertino no hall e banheiro, terrazzo na cozinha, parede da TV canelada, sofá bouclé de 4 módulos, poltronas cognac, cortinas de linho, tapetes, plantas e luz quente (pendentes, abajures, arandelas). Cozinha com armários canelados, ilha verde-sálvia e banquetas; jantar com cadeiras de palhinha; quarto king com banco e guarda-roupa; banheiro com banheira de 2 m sob a janela; varanda com poltronas e plantas. Abra com `?mundo=aconchegante`. Começa só com luz indireta (sancas de LED, abajures, arandelas e luminárias de piso); `K` acende as diretas. Em **Mundos**, o botão **Restaurar** (clique duas vezes) devolve um mundo embutido ao projeto original.
+
+## Mundo "Loft de Tijolos"
+
+Quarto mundo embutido (`worlds/loft-de-tijolos-v2.json`, `node tools/build-mansion-world.js 1337 loft`, gerador `tools/loft-gen.js`), feito a partir de imagens de referência: tijolo aparente vermelho, forro de madeira com vigas escuras, piso de nogueira, **lanternas penduradas por corrente** (e de mesa) que emitem luz e brilham com o bloom, tapete persa 3×3, cama king e sofá de veludo verde, estantes de 3 m com livros e hera, computador antigo, gato, banheiro de azulejo azul com banheira sob a janela, cozinha de carvalho com ilha e a **cidade ao pôr do sol** vista pelas janelas (prédios claros com janelas, ruas e antenas). Abra com `?mundo=loft`; começa às 17h30. Use `V` para alternar o visual cinematográfico (bloom, raios de luz, tons quentes) e `Y` para mudar a hora.
+
+Peças novas em `js/models.js` (ids no fim da lista): `tijolo_r`, `azulejo`, `forro_c`, `forro_n`, `lanterna_p` (2 blocos), `lanterna_m`, `lanterna_c` (sobre criado-mudo), `cama_c_v`/`cama_p_v`, `tapete_p00`..`tapete_p22` (as 9 fatias do tapete: `I` = coluna, `J` = fileira), `gato`, `computador`, `hera`. Texturas em `js/textures-modern.js` (`tijolo_r`, `azulejo`, `lant` emissiva, `rg00`..`rg22`).
+
+## Mundo "Loft Industrial"
+
+Quinto mundo embutido (`worlds/loft-industrial-v6.json`, `node tools/build-mansion-world.js 1337 industrial`, gerador `tools/loft2-gen.js`), reprodução de uma imagem de referência em proporção: sala de pé-direito duplo (8 blocos), piso de concreto polido, forro de tábuas com vigas escuras e spots, parede de concreto escuro com prateleiras flutuantes de nogueira e fita de LED (livros, plantas, hera), TV de 2,4 m e rack baixo com nichos, janelas altas (6 blocos) de esquadria preta com montantes e bandeira sobre peitoril de tijolo, coluna de tijolo cinza com lareira acesa elevada, pilares de tijolo vermelho, sofá grafite em L com almofadas e manta, pufe, tapete creme com losangos, mesa de centro de nogueira e aço, mesa lateral, gato, duas lanternas de gaiola em correntes longas, mezanino com guarda-corpo de vidro e escada de aço, cozinha escura com ilha de mármore preto e LED, banquetas e pendente linear. As janelas ficam a leste e o mundo abre às 6h30 (relógio parado, tempo bom): o sol baixo entra de frente e desenha sombras longas no tapete. Abra com `?mundo=industrial`.
+
+Peças novas: `conc_pol`, `conc_esc`, `tijolo_g`, `jl_{b,m,t}{,L,R,LR}` (janela de loft), `lareira_e`/`lareira_d`, `prat_led`, `prat_livros1/2`, `prat_planta`, `prat_vaso`, `prat_hera`, `tv_xl`, `rack2_f`/`rack2_n`, `sofa2_*`, `pufe2_t`, `pufe2_manta_t`, `tapete_losango`, `mesa2_a`/`mesa2_b`, `mesa_lat2`, `gato_t`, `lanterna_g`, `corrente`, `degrau_aco`, `guarda_vidro`, `ilha_m`, `banqueta2`, `pendente_lin`, `cafeteira`. Peças com "_t" já trazem o tapete embaixo (um bloco só comporta uma peça). Peças grandes (TV, mesa) usam caixas que saem do bloco, como permite o formato dos móveis.
+
+## Energia (estilo redstone) — `js/power.js`
+
+Sistema construível de energia. **Condutores**: fio (no chão, acende quando energizado), interruptor de parede (clique liga/desliga), bateria (fonte sempre ligada), conduítes embutidos (concreto, forro, piso e tijolo com a mesma aparência dos blocos normais, para fiação escondida), corrente das lanternas, cabo do pendente, laje do mezanino com conduíte e a borda com LED. Condutores encostados (6 vizinhos) formam uma **rede**; ela está energizada se tiver interruptor ligado ou bateria. **Luminárias** (lâmpadas com versão ligada/desligada e peças com fita de LED — prateleiras, rack, armários, ilha, borda do mezanino) encostadas numa rede com interruptor ou bateria seguem a rede; redes sem interruptor nem bateria não mexem nas luzes (o clique manual continua valendo). O recálculo acontece quando um condutor ou uma luminária é colocado, quebrado ou alternado (`setBlock` → `powerChanged`). Peças na categoria **Energia** da paleta.
+
+No **Loft Industrial** há 4 interruptores com fiação embutida, cada luz da casa em exatamente uma rede (há teste): **sala** (spots e lanternas, ao lado da porta), **prateleiras** (LED da estante e do rack, junto da parede da TV), **cozinha** (pendente, armários, ilha e LED da borda do mezanino, sobre a bancada) e **mezanino** (abajur, arandela e luminária de piso, na parede do quarto).
+
+## Personagem — `js/avatar.js`
+
+O jogador tem um personagem definido: cabelo castanho-escuro bagunçado com franja sobre os olhos, olhos grandes escuros, moletom preto com capuz, cordões e logo brancos e duas listras brancas no antebraço, calça cargo preta larga com bolsos laterais e tênis pretos de sola branca. A skin segue a disposição do Minecraft com o dobro de resolução (rosto de 16×16) numa textura de 128×192 pintada no código; a camada externa (cabelo, moletom, calça larga) é uma caixa um pouco maior com pixels transparentes, e o cabelo tem mechas 3D por cima. Aparece em terceira pessoa (`P` / `F5`), com o corpo acompanhando a cabeça com atraso, respiração, braços e pernas ao andar, golpe e pose sentada; em primeira pessoa, o braço é a manga do moletom.
 
 ## Publicar
 

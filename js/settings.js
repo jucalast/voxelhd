@@ -1,11 +1,11 @@
 'use strict';
 /* settings.js — qualidade gráfica (Auto / Baixa / Média / Alta), resolução dinâmica e persistência */
 
-// Cada preset controla o custo por pixel (parallax, autossombra), a sombra, a escala de render e a distância.
+// Parallax (pomMax) desligado nos 3 presets: com relevo em degraus quadrados ele serrilhava as bordas; o relevo vem do mapa de normais, estável. Cada preset controla o custo por pixel (autossombra), a sombra, a escala de render e a distância.
 const QUALITY = {
   low:  { label: 'Baixa', scale: 0.6,  mobMax: 5, shadowSize: 1024, shadows: false, pomMax: 0,  pomMin: 0,  pomDist: 0,  selfSteps: 0, R: 5, plantR: 42, shadowEvery: 3 },
-  med:  { label: 'Média', scale: 0.85, mobMax: 9, shadowSize: 1024, shadows: true,  pomMax: 16, pomMin: 8,  pomDist: 20, selfSteps: 4, R: 7, plantR: 60, shadowEvery: 3 },
-  high: { label: 'Alta',  scale: 1.0,  mobMax: 14, shadowSize: 2048, shadows: true,  pomMax: 32, pomMin: 12, pomDist: 30, selfSteps: 8, R: 8, plantR: 78, shadowEvery: 2 }
+  med:  { label: 'Média', scale: 0.85, mobMax: 9, shadowSize: 1024, shadows: true,  pomMax: 0,  pomMin: 0,  pomDist: 0,  selfSteps: 0, R: 7, plantR: 60, shadowEvery: 3 },
+  high: { label: 'Alta',  scale: 1.0,  mobMax: 14, shadowSize: 2048, shadows: true,  pomMax: 0,  pomMin: 0,  pomDist: 0,  selfSteps: 0, R: 8, plantR: 78, shadowEvery: 2 }
 };
 const QUALITY_MODES = ['auto', 'low', 'med', 'high'];
 
@@ -63,11 +63,11 @@ function adaptQuality(f) {
 }
 
 // Opções do jogador (menu Opções): sensibilidade, FOV, volume, distância, balanço da câmera, FPS na tela
-const OPT = { sens: 1, fov: 72, volume: 0.55, dist: null, bob: true, fps: true };
+const OPT = { sens: 1, fov: 72, volume: 0.55, dist: null, bob: true, fps: true, cine: true, hand: true, cam: 0 };   // cam: 0 primeira pessoa, 1 terceira por trás, 2 terceira de frente   // hand: mão e item em primeira pessoa   // cine: visual cinematográfico (post.js)
 function loadOptions() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('voxelhd.options') || '{}') || {}; } catch (e) { saved = {}; }
-  for (const k of ['sens', 'fov', 'volume', 'bob', 'fps']) if (saved[k] !== undefined) OPT[k] = saved[k];
+  for (const k of ['sens', 'fov', 'volume', 'bob', 'fps', 'cine', 'hand', 'cam']) if (saved[k] !== undefined) OPT[k] = saved[k];
   return saved;
 }
 function saveOptions() { try { localStorage.setItem('voxelhd.options', JSON.stringify(OPT)); } catch (e) { /* ignora */ } }

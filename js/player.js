@@ -16,7 +16,7 @@ let fovBase = 72, sprintAmt = 0, stepOff = 0, bobPhase = 0, bobAmp = 0, stepDist
 
 // lajes e escadas: colisão exata contra as caixas do bloco
 function partHit(b, bx, by, bz, x, y, z) {
-  for (const q of partBoxes(b)) {
+  for (const q of modelCol(b)) {
     if (x - HALF < bx + q[3] && x + HALF > bx + q[0] && y < by + q[4] && y + HGT > by + q[1] && z - HALF < bz + q[5] && z + HALF > bz + q[2]) return true;
   }
   return false;
@@ -27,7 +27,7 @@ function collides(x, y, z) {
   for (let yy = y0; yy <= y1; yy++) for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
     const b = getBlock(xx, yy, zz);
     if (b === -1) return true;
-    if (isPart(b)) { if (partHit(b, xx, yy, zz, x, y, z)) return true; continue; }
+    if (isModel(b)) { if (partHit(b, xx, yy, zz, x, y, z)) return true; continue; }
     if (solid(b)) return true;
   }
   return false;
@@ -60,8 +60,24 @@ function moveAxis(axis, delta, canStep) {
     return;
   }
 }
+// preso dentro de um bloco (posição salva ruim, bloco colocado em cima): procura o espaço livre mais perto (lados, depois para cima) e solta o jogador
+function unstick() {
+  const loaded = (x, y, z) => getBlock(Math.floor(x), Math.floor(y), Math.floor(z)) !== -1;
+  for (let dx = -4; dx <= 4; dx += 2) for (let dz = -4; dz <= 4; dz += 2) for (const dy of [-1, 0, 1, 2, 3]) if (!loaded(P.x + dx, P.y + dy, P.z + dz)) return false;   // chunks ainda carregando contam como sólidos: não mexe
+  if (!collides(P.x, P.y, P.z)) return false;
+  for (let r = 0.25; r <= 3.01; r += 0.25) for (const dy of [0, 0.5, 1, 1.5, 2]) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2, x = P.x + Math.cos(a) * r * (dy ? 0 : 1) + (dy ? Math.cos(a) * (r - 0.25) : 0), z = P.z + Math.sin(a) * r * (dy ? 0 : 1) + (dy ? Math.sin(a) * (r - 0.25) : 0), y = P.y + dy;
+    if (loaded(x, y, z) && !collides(x, y, z)) { P.x = x; P.y = y; P.z = z; P.vx = P.vy = P.vz = 0; return true; }
+  }
+  return false;
+}
 function updatePlayer(dt) {
   dt = Math.min(dt, 0.05);
+  if (!sitting) unstick();
+  if (sitting) {                                                       // sentado: sem física; qualquer tecla de movimento levanta
+    if (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.Space || tJump || Math.abs(joyX) > 0.3 || Math.abs(joyY) > 0.3) standUp();
+    else { P.vx = P.vy = P.vz = 0; bobAmp = 0; return; }
+  }
   const eyeB = getBlock(Math.floor(P.x), Math.floor(P.y + EYE), Math.floor(P.z));
   const feetB = getBlock(Math.floor(P.x), Math.floor(P.y + 0.3), Math.floor(P.z));
   const inWater = eyeB === 10 || feetB === 10;
@@ -110,9 +126,9 @@ function raycast(ox, oy, oz, dx, dy, dz, maxD) {
   while (t <= maxD) {
     const b = getBlock(x, y, z);
     if (b > 0 && b !== 10) {
-      if (isPart(b)) {                                                 // lajes/escadas: raio contra as caixas
+      if (isModel(b)) {                                                // modelos 3D: raio contra as caixas
         let tn = 1e9;
-        for (const q of partBoxes(b)) {
+        for (const q of modelHit(b)) {
           let t0 = 0, t1 = 1e9, ok = true;
           const o = [ox, oy, oz], d = [dx, dy, dz], lo = [x + q[0], y + q[1], z + q[2]], hi = [x + q[3], y + q[4], z + q[5]];
           for (let a = 0; a < 3 && ok; a++) {

@@ -46,9 +46,8 @@ const OPT_RANGES = [
   { id: 'o-vol', key: 'volume', fmt: (v) => Math.round(v * 100) + '%' },
   { id: 'o-dist', key: 'dist', fmt: (v) => Math.round(v) + ' chunks' }
 ];
-const OPT_TOGGLES = [{ id: 'o-bob', key: 'bob' }, { id: 'o-fps', key: 'fps' }, { id: 'o-shadow', key: 'shadows' }];
+const OPT_TOGGLES = [{ id: 'o-bob', key: 'bob' }, { id: 'o-fps', key: 'fps' }, { id: 'o-shadow', key: 'shadows' }, { id: 'o-cine', key: 'cine' }, { id: 'o-hand', key: 'hand' }];
 
-const wBtn = document.getElementById('o-weather');
 function optValue(key) { return key === 'dist' ? R : key === 'shadows' ? shadowsOn : OPT[key]; }
 function syncOptionsUI() {
   for (const r of OPT_RANGES) {
@@ -57,7 +56,28 @@ function syncOptionsUI() {
   }
   for (const t of OPT_TOGGLES) { const c = document.getElementById(t.id); if (c) c.checked = !!optValue(t.key); }
   document.querySelectorAll('#quality-box button').forEach((b) => b.classList.toggle('on', b.dataset.q === Q.mode));
-  if (wBtn) wBtn.textContent = WEATHER_NAMES[weatherMode];
+  syncTimeUI();
+}
+/* hora do dia, relógio parado e clima (salvos com o mundo) */
+const hourOf = () => ((timeA / (Math.PI * 2) * 24 + 6) % 24 + 24) % 24;
+const fmtHour = (h) => String(Math.floor(h) % 24).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60) % 60).padStart(2, '0');
+function syncTimeUI() {
+  const hr = document.getElementById('o-hora'), out = document.getElementById('o-hora-v'), par = document.getElementById('o-parado');
+  if (hr) { hr.value = hourOf(); out.textContent = fmtHour(hourOf()); }
+  if (par) par.checked = !!dayPaused;
+  document.querySelectorAll('#weather-box button').forEach((b) => b.classList.toggle('on', +b.dataset.w === weatherMode));
+}
+function setWeather(w) {
+  weatherMode = w; weatherTimer = 180; dirtySave = true;
+  toast('Clima: ' + WEATHER_NAMES[weatherMode]); syncTimeUI();
+}
+{
+  const hr = document.getElementById('o-hora');
+  if (hr) hr.addEventListener('input', () => { const h = +hr.value; timeA = (h - 6) / 24 * Math.PI * 2; dirtySave = true; document.getElementById('o-hora-v').textContent = fmtHour(h); });
+  const par = document.getElementById('o-parado');
+  if (par) par.addEventListener('change', () => { dayPaused = par.checked; dirtySave = true; });
+  const wb = document.getElementById('weather-box');
+  if (wb) { wb.addEventListener('click', (e) => e.stopPropagation()); wb.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setWeather(+b.dataset.w))); }
 }
 for (const r of OPT_RANGES) {
   const inp = document.getElementById(r.id); if (!inp) continue;
@@ -76,6 +96,5 @@ for (const t of OPT_TOGGLES) {
   });
 }
 
-if (wBtn) wBtn.addEventListener('click', () => { cycleWeather(); wBtn.textContent = WEATHER_NAMES[weatherMode]; });
 
 showScreen('main');

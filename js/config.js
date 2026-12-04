@@ -25,22 +25,22 @@ const BLK = {
   94: [45, 45, 48], 95: [45, 45, 48], 96: [45, 45, 48], 97: [45, 45, 48]             // portas (metade de cima, com vidro)
 };
 
-// ---- blocos parciais: lajes e escadas (ids 42..89, 6 variantes por material) ----
-// k=0 laje embaixo · k=1 laje em cima · k=2..5 escada que sobe para +x, -x, +z, -z
+// ---- blocos 3D (models.js): lajes, escadas, portas com batente, móveis, eletros, luminárias, revestimentos ----
+// lajes/escadas: ids 42..89 (6 variantes por material) · portas antigas: 90..97 · modelos novos: 200+
+const MBIAS = 256;                                              // viés das posições de 16 bits dos móveis (ver worker.js)
+const MD = makeModels();
+for (const id in MD.blk) BLK[id] = MD.blk[id];                  // revestimentos (cubos cheios) novos
 const PART_MATS = [7, 8, 25, 33, 40, 16, 35, 24];   // tábuas, pedregulho, tijolos de pedra, mármore, mogno, tijolos, telha, arenito
 const PART0 = 42, STAIR1 = PART0 + PART_MATS.length * 6 - 1, DOOR0 = 90, PART1 = 97;   // 42..89 lajes/escadas · 90..97 portas
 for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) BLK[PART0 + m * 6 + k] = BLK[PART_MATS[m]];
 const isPart = (id) => id >= PART0 && id <= PART1;
-const isDoor = (id) => id >= DOOR0 && id <= PART1;
-// porta: 4 formas (placa fina em z baixo/alto, x baixo/alto); abrir = girar 90° (k ^ 2). Ids 90..93 = metade de baixo, 94..97 = de cima
-const DOOR_BOX = [[0, 0, 0, 1, 1, .19], [0, 0, .81, 1, 1, 1], [0, 0, 0, .19, 1, 1], [.81, 0, 0, 1, 1, 1]];
-const doorToggled = (id) => { const base = id >= 94 ? 94 : 90; return base + ((id - base) ^ 2); };
-const STAIR_UP = [[.5, .5, 0, 1, 1, 1], [0, .5, 0, .5, 1, 1], [0, .5, .5, 1, 1, 1], [0, .5, 0, 1, 1, .5]];
-// caixas de colisão/forma em frações do bloco: [x0,y0,z0,x1,y1,z1]
-function partBoxes(id) {
-  if (id >= DOOR0) return [DOOR_BOX[(id - DOOR0) & 3]];
-  const k = (id - PART0) % 6;
-  if (k === 0) return [[0, 0, 0, 1, .5, 1]];
-  if (k === 1) return [[0, .5, 0, 1, 1, 1]];
-  return [[0, 0, 0, 1, .5, 1], STAIR_UP[k - 2]];
-}
+const isModel = (id) => MD.box[id] !== undefined;                // qualquer bloco composto por caixas (inclui lajes, escadas, portas)
+const isDoor = (id) => MD.toggle[id] !== undefined;
+const doorToggled = (id) => MD.toggle[id];
+const placeable = (id) => (BLK[id] !== undefined && id !== 10 && !isDoor(id)) || MD.item[id] !== undefined;   // vira bloco ao clicar
+// caixas em frações do bloco: [x0,y0,z0,x1,y1,z1]. modelHit = todas (mira); modelCol = só as que colidem
+const _hit = {}, _col = {};
+const _fr = (b) => [b.b[0] / 64, b.b[1] / 64, b.b[2] / 64, b.b[3] / 64, b.b[4] / 64, b.b[5] / 64];   // caixas em 64avos de bloco
+function modelHit(id) { return _hit[id] || (_hit[id] = MD.box[id].map(_fr)); }
+function modelCol(id) { return _col[id] || (_col[id] = MD.box[id].filter((b) => !b.nc).map(_fr)); }
+const partBoxes = modelHit;

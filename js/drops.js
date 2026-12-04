@@ -58,68 +58,6 @@ function updateDrops(dt) {
     d.x = nx; d.y = ny; d.z = nz;
     if (d.age > DROP_DELAY && dist2 < DROP_PICK_R * DROP_PICK_R && collectDrop(d)) drops.splice(i, 1);
   }
+  if (typeof updateDebris === 'function') updateDebris(dt);   // estilhaços (drops3d.js)
 }
 
-/* ---------- renderização: sprite do ícone girando sobre o eixo vertical ---------- */
-let progDrop = null, UD = null, dropAtlas = null;
-const dropIdx = {};
-function initDropGL() {
-  progDrop = program(`#version 300 es
-precision highp float;
-uniform mat4 uVP; uniform vec3 uPos; uniform float uSize, uAng; uniform vec4 uUV;
-out vec2 vUV;
-void main(){
-  vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
-  vec2 q = c - 0.5;
-  vec3 p = uPos + vec3(cos(uAng), 0.0, sin(uAng)) * (q.x * uSize) + vec3(0.0, q.y * uSize, 0.0);
-  gl_Position = uVP * vec4(p, 1.0);
-  vUV = uUV.xy + vec2(c.x, 1.0 - c.y) * uUV.zw;
-}`, `#version 300 es
-precision highp float;
-uniform sampler2D uAtlas; uniform float uLight;
-in vec2 vUV; out vec4 o;
-void main(){ vec4 c = texture(uAtlas, vUV); if (c.a < 0.5) discard; o = vec4(c.rgb * uLight, 1.0); }`);
-  UD = uniforms(progDrop, ['uVP', 'uPos', 'uSize', 'uAng', 'uUV', 'uAtlas', 'uLight']);
-  // atlas com o ícone de cada item
-  const ids = Object.keys(NAMES).map(Number), cols = 8, rows = Math.ceil(ids.length / cols);
-  const c = document.createElement('canvas'); c.width = cols * 32; c.height = rows * 32;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  ids.forEach((id, i) => {
-    const cx = (i % cols) * 32, cy = Math.floor(i / cols) * 32;
-    g.drawImage(iconOf(id), cx, cy);
-    dropIdx[id] = [cx / c.width, cy / c.height, 32 / c.width, 32 / c.height];
-  });
-  dropAtlas = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dropAtlas);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.activeTexture(gl.TEXTURE0);
-}
-function drawDrops(VP, ex, ey, ez, light) {
-  if (!drops.length) return;
-  if (!progDrop) initDropGL();
-  gl.useProgram(progDrop);
-  gl.uniformMatrix4fv(UD.uVP, false, VP);
-  gl.uniform1f(UD.uLight, light);
-  gl.uniform1i(UD.uAtlas, 3);
-  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dropAtlas);
-  gl.bindVertexArray(emptyVAO);
-  for (const d of drops) {
-    const dx = d.x - ex, dz = d.z - ez;
-    if (dx * dx + dz * dz > 48 * 48) continue;
-    const uv = dropIdx[d.id]; if (!uv) continue;
-    gl.uniform4f(UD.uUV, uv[0], uv[1], uv[2], uv[3]);
-    gl.uniform1f(UD.uSize, 0.42);
-    const copies = d.count >= 32 ? 3 : d.count >= 8 ? 2 : 1;                  // pilhas grandes parecem maiores
-    for (let k = 0; k < copies; k++) {
-      gl.uniform3f(UD.uPos, dx + k * 0.07, d.y + 0.26 + Math.sin(d.age * 2.4 + d.spin) * 0.06 - ey + k * 0.04, dz - k * 0.05);
-      gl.uniform1f(UD.uAng, d.spin + k * 0.6);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-  }
-  gl.activeTexture(gl.TEXTURE0);
-}

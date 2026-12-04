@@ -82,7 +82,10 @@ function snapshotWorld() {
   currentWorld.creative = creative;
   currentWorld.timeA = timeA;
   currentWorld.weatherMode = weatherMode;
+  currentWorld.dayPaused = dayPaused;
   currentWorld.edits = ed;
+  currentWorld.conts = contSerialize();
+  if (typeof PW !== 'undefined') currentWorld.wires = [...PW.hidden];   // [["x,y,z", circuito], ...]                                  // conteúdo dos armários, geladeiras...
   return currentWorld;
 }
 let saveLock = false;
@@ -100,19 +103,24 @@ async function saveCurrentWorld(showToast) {
 }
 function loadWorld(w) {
   for (const ch of chunks.values()) freeSections(ch);
-  chunks.clear(); edits.clear(); urgent.length = 0; results.length = 0; drops.length = 0; mobs.length = 0; fluidReset();
+  chunks.clear(); edits.clear(); conts.clear(); sitting = null; contOpen = null; urgent.length = 0; results.length = 0; drops.length = 0; mobs.length = 0; fluidReset();
   lastPcx = 1e9; lastPcz = 1e9; ready = false; dirtySave = false; if (typeof btnPlay !== 'undefined') btnPlay.disabled = true;
   if (window._smoke) window._smoke = { pts: [], scanT: 0, emitT: 0, smokeList: [], lightList: [] };
   if (window._sparks) window._sparks.length = 0;
   currentWorld = w;
   worldSeed = (w.seed | 0);
+  worldGen = w.gen || 1;                                            // 1 = terreno clássico (mundos antigos e embutidos) · 2 = biomas
   if (w.edits) for (const [k, pairs] of w.edits) edits.set(k, new Map(pairs));
+  if (w.conts) for (const [k, slots] of w.conts) conts.set(k, slots);
+  if (typeof PW !== 'undefined') PW.hidden = new Map((w.wires || []).map((e) => (Array.isArray(e) ? e : [e, 0])));   // fiação embutida: ["x,y,z", circuito]
   invLoad(w.inv);
   sel = w.sel || 0;
   creative = !!w.creative;
   timeA = w.timeA !== undefined ? w.timeA : 1.15;
+  // relógio parado: o que o jogador escolheu (salvo com o mundo); os lofts começam parados na hora dourada que vem no arquivo do mundo
+  dayPaused = w.dayPaused !== undefined ? !!w.dayPaused : GOLDEN_HOUR[w.id] !== undefined;
   weatherMode = w.weatherMode || 0;
-  coldAmt = weatherMode >= 1 ? 1 : 0; rainAmt = weatherMode === 2 ? 1 : 0;
+  coldAmt = weatherMode >= 1 ? 1 : 0; rainAmt = weatherMode === 2 ? 1 : 0; wetAmt = rainAmt;
   updateHotbar();
   if (w.player) {
     P.x = w.player.x; P.y = w.player.y; P.z = w.player.z;
@@ -144,6 +152,13 @@ async function renderWorlds() {
       e.stopPropagation();
       if (currentWorld && currentWorld.id !== w.id) { await saveCurrentWorld(false); loadWorld(w); toast('Carregando ' + w.name); }
     };
+    const bRes = document.createElement('button'); bRes.className = 'gbtn sm'; bRes.textContent = 'Restaurar'; bRes.title = 'Voltar ao projeto original (apaga as suas alterações neste mundo)';
+    let armed = 0;
+    bRes.onclick = async (e) => {
+      e.stopPropagation();
+      if (!armed || Date.now() - armed > 4000) { armed = Date.now(); bRes.textContent = 'Confirmar?'; setTimeout(() => { if (armed && Date.now() - armed >= 3900) { armed = 0; bRes.textContent = 'Restaurar'; } }, 4000); return; }
+      armed = 0; if (await restoreBundled(w)) renderWorlds(); else { bRes.textContent = 'Restaurar'; toast('Não foi possível restaurar (arquivo indisponível)'); }
+    };
     const bDel = document.createElement('button'); bDel.className = 'gbtn sm'; bDel.textContent = '✕'; bDel.title = 'Excluir mundo';
     bDel.onclick = async (e) => {
       e.stopPropagation();
@@ -155,7 +170,8 @@ async function renderWorlds() {
       }
       renderWorlds();
     };
-    row.append(info, bPlay, bDel); wListEl.append(row);
+    if (BUNDLED_FILE[w.id]) row.append(info, bPlay, bRes, bDel); else row.append(info, bPlay, bDel);
+    wListEl.append(row);
   }
 }
 document.getElementById('w-create').addEventListener('click', async (e) => {
@@ -171,7 +187,7 @@ document.getElementById('w-create').addEventListener('click', async (e) => {
     name: rawName || ('Mundo ' + (list.length + 1)),
     seed: seedNum,
     createdAt: Date.now(), updatedAt: Date.now(),
-    player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: []
+    player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: [], gen: 2
   };
   wNameEl.value = ''; wSeedEl.value = '';
   await dbPut(w);
@@ -182,10 +198,22 @@ document.getElementById('w-save').addEventListener('click', (e) => { e.stopPropa
 const newMemWorld = () => ({
   id: 'w_' + Date.now(), name: 'Mundo 1', seed: Math.floor(Math.random() * 999999),
   createdAt: Date.now(), updatedAt: Date.now(),
-  player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: []
+  player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: [], gen: 2
 });
 // mundos que acompanham o jogo (worlds/*.json, gerados por tools/): importados UMA vez para o banco (IndexedDB)
-const BUNDLED_WORLDS = ['mansao-moderna'];
+const BUNDLED_WORLDS = ['mansao-moderna-v3', 'apartamento-moderno-v2', 'apartamento-aconchegante-v2', 'loft-de-tijolos-v2', 'loft-industrial-v6', 'chale-na-neve-v7'];
+const GOLDEN_HOUR = { w_loft_tijolos_v2: 3.01, w_loft_industrial_v6: 0.131 };   // mundos que começam com o relógio parado na hora dourada (a hora vem no arquivo do mundo)
+const BUNDLED_FILE = { w_mansao_moderna_v3: 'mansao-moderna-v3', w_apartamento_moderno_v2: 'apartamento-moderno-v2', w_apartamento_aconchegante_v2: 'apartamento-aconchegante-v2', w_loft_tijolos_v2: 'loft-de-tijolos-v2', w_loft_industrial_v6: 'loft-industrial-v6', w_chale_neve_v7: 'chale-na-neve-v7' };   // id do mundo -> arquivo em worlds/
+// volta um mundo embutido ao projeto original (descarta as edições salvas): recarrega worlds/<arquivo>.json por cima do mundo no banco
+async function restoreBundled(w) {
+  const name = BUNDLED_FILE[w.id]; if (!name) return false;
+  try {
+    const res = await fetch('worlds/' + name + '.json', { cache: 'no-store' }); if (!res.ok) return false;   // sem cache: sempre a versão nova do projeto
+    const fresh = await res.json();
+    await dbPut(fresh);
+    loadWorld(fresh); toast('Mundo restaurado ao projeto original'); return true;
+  } catch (e) { return false; }
+}
 async function importBundledWorlds() {
   let first = null;
   for (const name of BUNDLED_WORLDS) {
@@ -193,7 +221,7 @@ async function importBundledWorlds() {
     try {
       if (localStorage.getItem(flag) === '1') continue;
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = setTimeout(() => ctl && ctl.abort(), 8000);
-      const res = await fetch('worlds/' + name + '.json', ctl ? { signal: ctl.signal } : undefined); clearTimeout(tm);
+      const res = await fetch('worlds/' + name + '.json', ctl ? { signal: ctl.signal, cache: 'no-store' } : { cache: 'no-store' }); clearTimeout(tm);
       if (!res.ok) continue;
       const w = await res.json();
       const have = await dbAll();
@@ -212,7 +240,9 @@ const bootWorld = async () => {
     if (imported) { try { localStorage.setItem('voxelhd_last', imported); } catch (e) { /* ignora */ } }
     const list = await dbAll();
     let lastId = null; try { lastId = localStorage.getItem('voxelhd_last'); } catch (e) { /* ignora */ }
-    w = list.find((x) => x.id === lastId) || list[0];
+    const want = (new URLSearchParams(location.search).get('mundo') || '').toLowerCase();             // ?mundo=apartamento abre o mundo cujo nome/id contém o texto
+    const hits = want ? list.filter((x) => (x.id + ' ' + x.name).toLowerCase().includes(want)) : [];
+    w = hits.find((x) => BUNDLED_FILE[x.id]) || hits[0] || list.find((x) => x.id === lastId) || list[0];     // prefere a versão atual do mundo embutido
     if (!w) { w = newMemWorld(); await dbPut(w); }
   } catch (e) { w = null; }
   loadWorld(w || newMemWorld());     // sempre carrega um mundo, mesmo sem armazenamento

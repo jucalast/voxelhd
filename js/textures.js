@@ -54,7 +54,7 @@ const stone = (x, y) => {
 };
 const sandFn = (x, y) => {
   const d = det(x, y, 8) * 0.55, g = (H2(x, y, 9) - 0.5) * 14, rip = (nzs(x, y, 23, 32, 4) - 0.5) * 16;
-  return [214 + d * 46 + g + rip, 198 + d * 42 + g + rip, 146 + d * 36 + g + rip, 255, 0.5 + d * 1.2 + rip / 35 + g / 40];
+  return [212 + d * 46 + g + rip, 188 + d * 42 + g + rip, 128 + d * 36 + g + rip, 255, 0.5 + d * 1.2 + rip / 35 + g / 40];
 };
 const planksFn = (x, y) => {
   const bd = y >> 4, seam = (y & 15) < 3, tone = (H2(bd, 0, 14) - 0.5) * 30, gr = (nzs(x, y, 15, 16, 2) - 0.5) * 34;
@@ -395,8 +395,23 @@ const TILE_FN = [
     const k = 66 + d + j + pore; return [k, k + 1, k + 4, 255, 0.5 + (j ? -0.3 : 0) + det(x, y, 215) * 0.3];
   }
 ];
+const RELIEF_STEPS = 3, RELIEF_GAIN = 0.55;   // degraus de altura e força geral do relevo (menor = mais liso)
 const NSTR_DEFAULT = 4.0;
 const NSTR = { 0: 4.0, 1: 4.0, 2: 5.0, 3: 6.0, 4: 2.5, 5: 6.0, 6: 4.0, 7: 5.0, 8: 4.5, 9: 7.0, 10: 0, 11: 0, 12: 1.5, 13: 1.5, 14: 1.5, 15: 1.5, 16: 5.0, 17: 5.0, 18: 4.0, 19: 4.5, 20: 4.5, 21: 5.0, 22: 7.0, 27: 3.0, 29: 2.0, 30: 2.0, 31: 2.0, 32: 3.0, 33: 1.0, 37: 3.0, 38: 3.5, 47: 3.5, 48: 2.5, 49: 2.0, 50: 2.0, 39: 4.0, 40: 5.0, 41: 2.5, 42: 3.0, 43: 3.0, 44: 4.0, 45: 4.5, 46: 3.0 };
+// texturas modernas (textures-modern.js): camadas LAY0.. na ordem de MD.TEXN (models.js); POMX = profundidade do parallax por camada nova
+const POMX = [];
+{
+  const MT = modernTextures();
+  if (TILE_FN.length !== MD.LAY0) throw new Error('camadas antigas: ' + TILE_FN.length);
+  Object.assign(MT, natureTextures());
+  MT.tronco_h = { fn: (x, y) => TILE_FN[5](y, x), nstr: NSTR[5], pom: 0.03 };      // tronco/coluna deitados: mesma textura girada 90°
+  MT.coluna_h = { fn: (x, y) => TILE_FN[39](y, x), nstr: NSTR[39], pom: 0.03 };
+  if (MT.tabuas_lisa) { TILE_FN[8] = MT.tabuas_lisa.fn; NSTR[8] = MT.tabuas_lisa.nstr; }   // bloco de tábuas básico: madeira lisa
+  MD.TEXN.forEach((n, i) => {
+    const t = MT[n]; if (!t) throw new Error('textura ausente: ' + n);
+    TILE_FN.push(t.fn); NSTR[MD.LAY0 + i] = t.nstr; POMX.push(t.pom);
+  });
+}
 const tilePixels = [], tileNormals = [];
 TILE_FN.forEach((fn, ti) => {
   const hi = new Float32Array(T * T), ci = new Float32Array(T * T * 4);
@@ -423,8 +438,9 @@ TILE_FN.forEach((fn, ti) => {
     let mn = 1e9, mx = -1e9;
     for (let i = 0; i < hs.length; i++) { if (hs[i] < mn) mn = hs[i]; if (hs[i] > mx) mx = hs[i]; }
     if (mx - mn > 1e-3) for (let i = 0; i < hs.length; i++) hs[i] = (hs[i] - mn) / (mx - mn);
+    for (let i = 0; i < hs.length; i++) hs[i] = Math.round(hs[i] * RELIEF_STEPS) / RELIEF_STEPS;   // altura em poucos degraus: relevo de pixel (quadrado, sem veios nem borrões)
   }
-  const nr = new Uint8ClampedArray(TS * TS * 4), k = NSTR[ti] !== undefined ? NSTR[ti] : NSTR_DEFAULT;
+  const nr = new Uint8ClampedArray(TS * TS * 4), k = (NSTR[ti] !== undefined ? NSTR[ti] : NSTR_DEFAULT) * RELIEF_GAIN;
   for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
     const hl = hs[y * TS + (x + TS - 1) % TS], hr = hs[y * TS + (x + 1) % TS];
     const hu = hs[((y + TS - 1) % TS) * TS + x], hd = hs[((y + 1) % TS) * TS + x];

@@ -78,8 +78,14 @@ function itemInfo(id, dur) {
     out.push(['Durabilidade ' + cur + ' / ' + md, cur / md < 0.2 ? 'warn' : 'good']);
   } else if (id === 106) {
     out.push(['Acende fogueiras e fornalhas', 'sub']);
-  } else if (id < 100) {
-    out.push([isPlant(id) ? 'Planta' : 'Bloco', 'sub']);
+  } else if (id < 100 || MD.blk[id] || MD.item[id]) {
+    out.push([isPlant(id) ? 'Planta' : ITEM_CAT[id] ? ITEM_CAT[id] : 'Bloco', 'sub']);
+    if (MD.item[id] && MD.item[id].wall) out.push(['Fixa na parede clicada', 'dim']);
+    if (MD.item[id] && MD.item[id].door) out.push(['Ocupa ' + MD.item[id].cols + ' de largura × ' + MD.item[id].rows + ' de altura · clique abre', 'dim']);
+    else if (MD.item[id] && MD.item[id].tall) out.push(['Ocupa 2 blocos de altura', 'dim']);
+    if (MD.usage[id]) out.push(['Clique na frente para usar', 'good']);
+    if (MD.item[id] && MD.item[id].rot) out.push(['A frente gira para você', 'dim']);
+    if (MD.emit[id]) out.push(['Ilumina o ambiente', 'good']);
     if (HARD[id] !== undefined) out.push(['Dureza ' + HARD[id], 'dim']);
     if (BEST_TOOL[id]) out.push(['Melhor com ' + { pick: 'picareta', axe: 'machado', shovel: 'pá' }[BEST_TOOL[id]], 'dim']);
     if (MINTIER[id]) out.push(['Exige picareta nível ' + MINTIER[id], 'warn']);
@@ -94,11 +100,11 @@ const invEl = document.getElementById('inv');
 const cursorEl = document.getElementById('cursor-item');
 const tipEl = document.getElementById('tip');
 let uiOpen = false, uiTab = 'craft', cursorStack = null, craftSel = -1, craftCat = 'all', searchQ = '';
-let hoverIdx = -1, mouseX = 0, mouseY = 0;
+let hoverIdx = -1, mouseX = 0, mouseY = 0, palCat = 'Tudo', contOpen = null;   // contOpen: móvel de armazenamento aberto {key, slots, title}
 
 function nearStation(id) {
   const px = Math.floor(P.x), py = Math.floor(P.y), pz = Math.floor(P.z);
-  for (let dy = -3; dy <= 3; dy++) for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) if (getBlock(px + dx, py + dy, pz + dz) === id) return true;
+  for (let dy = -3; dy <= 3; dy++) for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) { const q = getBlock(px + dx, py + dy, pz + dz); if (q === id || MD.station[q] === id) return true; }   // bancada: mesas e balcões · fornalha: fogão, cooktop, forno
   return false;
 }
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -111,43 +117,49 @@ function sfx(kind) {
 }
 
 /* --- ações sobre slots (comportamento de jogo: pegar, soltar, dividir, trocar, mover) --- */
-function slotClick(i, btn, shift) {
-  const s = inv.slots[i];
-  if (shift && btn === 0 && !cursorStack) { quickMove(i); return; }
+function slotClick(i, btn, shift, arr) {
+  arr = arr || inv.slots;
+  const s = arr[i];
+  if (shift && btn === 0 && !cursorStack) { quickMove(i, arr); return; }
   if (btn === 0) {
-    if (!cursorStack) { if (s) { cursorStack = s; inv.slots[i] = null; sfx('pick'); } }
-    else if (!s) { inv.slots[i] = cursorStack; cursorStack = null; sfx('drop'); }
+    if (!cursorStack) { if (s) { cursorStack = s; arr[i] = null; sfx('pick'); } }
+    else if (!s) { arr[i] = cursorStack; cursorStack = null; sfx('drop'); }
     else if (s.id === cursorStack.id) {                                    // junta pilhas
       const mv = Math.min(maxStack(s.id) - s.count, cursorStack.count);
       s.count += mv; cursorStack.count -= mv; if (!cursorStack.count) cursorStack = null; sfx('drop');
-    } else { inv.slots[i] = cursorStack; cursorStack = s; sfx('pick'); }     // troca
+    } else { arr[i] = cursorStack; cursorStack = s; sfx('pick'); }     // troca
   } else if (btn === 2) {
     if (!cursorStack) {                                                    // pega metade
       if (s) {
-        if (s.count === 1) { cursorStack = s; inv.slots[i] = null; }                    // item único (ex.: ferramenta): leva o objeto inteiro
+        if (s.count === 1) { cursorStack = s; arr[i] = null; }                    // item único (ex.: ferramenta): leva o objeto inteiro
         else { const take = Math.ceil(s.count / 2); cursorStack = { id: s.id, count: take }; s.count -= take; }
         sfx('pick');
       }
     } else if (!s) {
-      if (cursorStack.count === 1) { inv.slots[i] = cursorStack; cursorStack = null; }
-      else { inv.slots[i] = { id: cursorStack.id, count: 1 }; cursorStack.count--; }
+      if (cursorStack.count === 1) { arr[i] = cursorStack; cursorStack = null; }
+      else { arr[i] = { id: cursorStack.id, count: 1 }; cursorStack.count--; }
       sfx('drop');
     }
     else if (s.id === cursorStack.id && s.count < maxStack(s.id)) { s.count++; if (--cursorStack.count <= 0) cursorStack = null; sfx('drop'); }
-    else { inv.slots[i] = cursorStack; cursorStack = s; sfx('pick'); }
+    else { arr[i] = cursorStack; cursorStack = s; sfx('pick'); }
   }
+  if (arr !== inv.slots) dirtySave = true;
   invChanged(); renderCursor();
 }
 // Shift+clique: manda a pilha da barra para a mochila e vice-versa
-function quickMove(i) {
-  const s = inv.slots[i]; if (!s) return;
-  const [a, b] = i < HOTBAR_SIZE ? [HOTBAR_SIZE, INV_SIZE] : [0, HOTBAR_SIZE], max = maxStack(s.id);
+function quickMove(i, arr) {
+  arr = arr || inv.slots;
+  const s = arr[i]; if (!s) return;
+  const fromCont = arr !== inv.slots, max = maxStack(s.id);
+  const dst = fromCont ? inv.slots : contOpen ? contOpen.slots : inv.slots;                 // com um móvel aberto, Shift+clique move entre mochila e móvel
+  const [a, b] = fromCont ? [0, INV_SIZE] : contOpen ? [0, CONT_SIZE] : (i < HOTBAR_SIZE ? [HOTBAR_SIZE, INV_SIZE] : [0, HOTBAR_SIZE]);
   for (let k = a; k < b && s.count > 0; k++) {
-    const t = inv.slots[k];
-    if (t && t.id === s.id && t.count < max) { const m = Math.min(max - t.count, s.count); t.count += m; s.count -= m; }
+    const t = dst[k];
+    if (t && t.id === s.id && t.count < max && t.dur === undefined) { const m = Math.min(max - t.count, s.count); t.count += m; s.count -= m; }
   }
-  for (let k = a; k < b && s.count > 0; k++) if (!inv.slots[k]) { inv.slots[k] = { ...s }; s.count = 0; }
-  if (!s.count) inv.slots[i] = null;
+  for (let k = a; k < b && s.count > 0; k++) if (!dst[k]) { dst[k] = { ...s }; s.count = 0; }
+  if (!s.count) arr[i] = null;
+  if (fromCont || contOpen) dirtySave = true;
   sfx('drop'); invChanged();
 }
 // tecla 1–9 sobre um slot: troca com o slot correspondente da barra rápida
@@ -160,11 +172,25 @@ function uiKey(e) {
 }
 
 /* --- fabricação --- */
-const CATS = { all: 'Todos', tools: 'Ferramentas', build: 'Construção', smelt: 'Fundição', deco: 'Decoração' };
+const RAW_CATS = ['Natureza', 'Vegetação', 'Madeira'];
+// grupos da paleta criativa para os itens clássicos (os novos já trazem a categoria)
+const LEG_GROUP = {};
+{
+  const g = (name, ids) => ids.forEach((i) => { LEG_GROUP[i] = name; });
+  g('Natureza', [1, 2, 3, 4, 8, 15, 24, 31]); g('Vegetação', [11, 12, 13, 14, 32, 105]); g('Madeira', [5, 6, 7, 40, 100]);
+  g('Minerais', [20, 21, 22, 23, 37, 38, 39, 101, 102, 103, 104]);
+  g('Ferramentas', [106, 132, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 123, 124, 125, 126, 127, 128, 129, 130]);
+  g('Itens', [107, 108, 109, 120, 121, 122, 131]);
+}
+const palGroup = (id) => ITEM_CAT[id] || LEG_GROUP[id] || 'Construção';          // o resto (tijolos, vidro, lã, lajes, escadas...) = Construção
+const PAL_CATS = ['Natureza', 'Vegetação', 'Madeira', 'Minerais', 'Construção', 'Ferramentas', 'Itens'];
+const CATS = { all: 'Todos', tools: 'Ferramentas', build: 'Construção', smelt: 'Fundição', deco: 'Decoração', fin: 'Acabamentos', furn: 'Móveis' };
 function recCat(r) {
   const id = r.out[0];
   if (TOOL[id]) return 'tools';
   if (r.st === 19) return 'smelt';
+  if (RAW_CATS.includes(ITEM_CAT[id])) return 'build';
+  if (ITEM_CAT[id]) return ITEM_CAT[id] === 'Pisos' || ITEM_CAT[id] === 'Paredes' ? 'fin' : 'furn';
   if ([29, 17, 26, 27, 28].includes(id)) return 'deco';
   return 'build';
 }
@@ -265,6 +291,18 @@ function buildCraft() {
   col.append(det);
   return col;
 }
+function buildContainer() {
+  const col = el('div', 'inv-col crea');
+  col.append(el('h3', '', contOpen.title));
+  const g = el('div', 'islots');
+  for (let i = 0; i < CONT_SIZE; i++) {
+    const s = contOpen.slots[i], d = el('div', 'islot'); d.dataset.c = i;
+    if (s) { d.append(iconEl(s.id)); if (s.count > 1) d.append(el('b', '', s.count)); d.dataset.tip = s.id; if (s.dur !== undefined) d.dataset.dur = s.dur; const db = durBar(s); if (db) d.append(db); }
+    g.append(d);
+  }
+  col.append(g, el('p', 'hint', 'Guarde itens neste móvel: clique para pegar/soltar · Shift+clique move entre a mochila e o móvel. Quebrar o móvel solta o conteúdo.'));
+  return col;
+}
 function buildCreative() {
   const col = el('div', 'inv-col crea');
   col.append(el('h3', '', 'Pegar itens'));
@@ -272,12 +310,17 @@ function buildCreative() {
   col.append(inp);
   const grid = el('div', 'rgrid pal'); col.append(grid);
   col.append(el('p', 'hint', 'Clique: pilha cheia · Botão direito: 1 unidade · Arraste para a mochila.'));
-  const all = [...Object.keys(BLK).map(Number).filter((id) => id !== 10 && !(isPart(id) && (isDoor(id) || ((id - PART0) % 6 !== 0 && (id - PART0) % 6 !== 2)))), ...Object.keys(NAMES).map(Number).filter((id) => id >= 100)];
+  const legacy = [...Object.keys(BLK).map(Number).filter((id) => id < 200 && id !== 10 && !isDoor(id) && !(isPart(id) && ((id - PART0) % 6 !== 0 && (id - PART0) % 6 !== 2))), ...Object.keys(NAMES).map(Number).filter((id) => id >= 100 && id < 200)];
+  const all = [...legacy, ...MD.items.map((it) => it.id)];
+  const chips = el('div', 'rtabs');
+  for (const c of ['Tudo', ...PAL_CATS, ...MD.CATS]) chips.append(gbtn(c, palCat === c ? 'on' : '', () => { palCat = c; renderUI(); }));
+  col.insertBefore(chips, grid);
   const fill = () => {
     grid.innerHTML = '';
     const q = norm(searchQ);
     for (const id of all) {
       if (q && !norm(NAMES[id]).includes(q)) continue;
+      if (palCat !== 'Tudo' && palGroup(id) !== palCat) continue;
       const c = el('div', 'rcard ok'); c.append(iconEl(id)); c.dataset.tip = id;
       c.onmousedown = (e) => {
         e.preventDefault();
@@ -298,7 +341,7 @@ function renderUI() {
   invEl.innerHTML = '';
   const win = el('div', 'inv-win gui-panel'); invEl.append(win);
   const head = el('div', 'inv-head');
-  head.append(el('span', 'gui-title', 'Inventário'));
+  head.append(el('span', 'gui-title', contOpen ? contOpen.title : 'Inventário'));
   const tabs = el('div', 'tabs');
   tabs.append(gbtn('⚒ Fabricação', uiTab === 'craft' ? 'on' : '', () => { uiTab = 'craft'; renderUI(); }));
   if (creative) tabs.append(gbtn('✦ Criativo', uiTab === 'crea' ? 'on' : '', () => { uiTab = 'crea'; renderUI(); }));
@@ -309,7 +352,7 @@ function renderUI() {
   head.append(gbtn('✕', 'close', closeUI));
   win.append(head);
   const body = el('div', 'inv-body'); win.append(body);
-  body.append(buildBackpack(), uiTab === 'crea' ? buildCreative() : buildCraft());
+  body.append(buildBackpack(), contOpen ? buildContainer() : uiTab === 'crea' ? buildCreative() : buildCraft());
   win.append(el('div', 'inv-foot', 'Clique: pegar/soltar · Direito: dividir ou colocar 1 · Shift+clique: mover rápido · 1–9 sobre um slot: trocar com a barra'));
   refreshTip();
 }
@@ -357,17 +400,21 @@ invEl.addEventListener('mousedown', (e) => {
   const t = e.target.closest('.islot');
   if (!t) return;
   e.preventDefault(); mouseX = e.clientX; mouseY = e.clientY;
+  if (t.dataset.c !== undefined && contOpen) { slotClick(+t.dataset.c, e.button, e.shiftKey, contOpen.slots); return; }
   if (t.dataset.trash) { if (cursorStack) { cursorStack = null; sfx('drop'); renderCursor(); } return; }
   slotClick(+t.dataset.i, e.button, e.shiftKey);
 });
 
 function openUI() {
+  if (!contOpen) tabsReset();
   uiOpen = true; uiTab = 'craft'; craftSel = -1;
   renderUI(); invEl.style.display = 'flex';
   if (document.pointerLockElement) document.exitPointerLock();
   menu.style.display = 'none';
 }
+function tabsReset() { /* abre sempre na aba de fabricação (ao abrir um móvel, a coluna do móvel substitui a aba) */ }
 function closeUI() {
+  contOpen = null;
   if (cursorStack) {                                                              // devolve o item da mão
     if (!invAddStack(cursorStack)) toast('Inventário cheio: item descartado');
     cursorStack = null;
