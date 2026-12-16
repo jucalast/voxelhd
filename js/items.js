@@ -17,8 +17,23 @@ const NAMES = {
   123: 'Espada de madeira', 124: 'Espada de pedra', 125: 'Espada de ferro', 126: 'Espada de diamante',
   127: 'Bússola', 128: 'Relógio', 129: 'Balde', 130: 'Balde com água', 131: 'Porta', 132: 'Lanterna de mão',
   90: 'Porta', 91: 'Porta', 92: 'Porta', 93: 'Porta', 94: 'Porta', 95: 'Porta', 96: 'Porta', 97: 'Porta',
-  98: 'Concreto branco', 99: 'Concreto grafite'
+  98: 'Concreto branco', 99: 'Concreto grafite',
+  140: 'Bazuca de foguetes', 141: 'Metralhadora de galinhas', 142: 'Gancho de escalada', 143: 'Martelo do trovão', 144: 'Canhão de buraco negro',
+  145: 'Pistola', 146: 'Metralhadora (fuzil automático)', 147: 'Sniper', 148: 'Escopeta calibre 12', 149: 'Granada', 150: 'Coquetel molotov', 151: 'Lanterna tática',
+  152: 'Pólvora', 153: 'Munição de pistola', 154: 'Munição de fuzil', 155: 'Munição de sniper', 156: 'Cartucho calibre 12'
 };
+// armas absurdas (lógica em weapons.js): k = tipo de disparo, cd = intervalo entre disparos (s)
+const WEAPONS = { 140: { k: 'rocket', cd: 0.8 }, 141: { k: 'chicken', cd: 0.07 }, 142: { k: 'hook', cd: 0.3 }, 143: { k: 'thunder', cd: 1.0 }, 144: { k: 'hole', cd: 3.0 } };
+// armas de fogo (tiro instantâneo): ammo = item da munição, mag = pente, cd = s entre tiros, auto = segurar dispara, dmg por projétil,
+// hip/ads = dispersão (rad) sem e com mira, recoil = coice (rad), reload = s, range = alcance (m), zoom = aproximação na mira, pierce = animais atravessados
+const GUNS = {
+  145: { ammo: 153, mag: 15, cd: 0.17, auto: false, dmg: 5, pellets: 1, hip: 0.02, ads: 0.004, recoil: 0.03, reload: 1.3, range: 90, zoom: 1.35 },
+  146: { ammo: 154, mag: 30, cd: 0.095, auto: true, dmg: 4, pellets: 1, hip: 0.035, ads: 0.008, recoil: 0.018, reload: 2.1, range: 140, zoom: 1.6 },
+  147: { ammo: 155, mag: 5, cd: 1.2, auto: false, dmg: 40, pellets: 1, hip: 0.08, ads: 0, recoil: 0.1, reload: 2.8, range: 320, zoom: 6, scope: true, pierce: 3 },
+  148: { ammo: 156, mag: 6, cd: 0.85, auto: false, dmg: 3, pellets: 9, hip: 0.09, ads: 0.06, recoil: 0.075, reload: 2.5, range: 45, zoom: 1.25, knock: 1 }
+};
+const THROWN = { 149: { k: 'grenade' }, 150: { k: 'molotov' } };   // arremessáveis (gastam 1 por arremesso)
+const FLASHLIGHT = 151;
 for (const id in MD.nm) NAMES[id] = MD.nm[id];                         // móveis, eletros, revestimentos... (models.js)
 const ITEM_CAT = {}; for (const it of MD.items) ITEM_CAT[it.id] = it.cat;   // categoria de cada item novo (paleta criativa e fabricação)
 // lajes e escadas (ids 42..89): nomes e propriedades herdados do material
@@ -118,7 +133,25 @@ const RECIPES = [
   { out: [129, 1], need: { 102: 3 }, st: 18, name: 'Balde (pega e solta água)' },
   { out: [131, 2], need: { 7: 6 }, st: 18, name: 'Portas (clique para abrir)' },
   { out: [98, 4], need: { 8: 2, 4: 2 }, st: 18, name: 'Concreto branco' },
-  { out: [99, 4], need: { 98: 4, 101: 1 }, st: 18, name: 'Concreto grafite' }
+  { out: [99, 4], need: { 98: 4, 101: 1 }, st: 18, name: 'Concreto grafite' },
+  // ---- armas (weapons.js): sem munição, segure o clique esquerdo ----
+  { out: [140, 1], need: { 102: 6, 101: 4, 104: 1 }, st: 18, name: 'Bazuca (cratera; atire no chão para dar um rocket jump)' },
+  { out: [141, 1], need: { 102: 4, 109: 8, 103: 2 }, st: 18, name: 'Metralhadora de galinhas (14 galinhas vivas por segundo)' },
+  { out: [142, 1], need: { 102: 3, 105: 8, 100: 2 }, st: 18, name: 'Gancho (segure para ser puxado; solte para voar no embalo)' },
+  { out: [143, 1], need: { 38: 1, 104: 2, 100: 2 }, st: 18, name: 'Martelo do trovão (raio onde mirar, salta para os animais)' },
+  { out: [144, 1], need: { 104: 4, 37: 1, 101: 8 }, st: 18, name: 'Canhão de buraco negro (devora blocos e suga tudo por 6 s)' },
+  { out: [152, 2], need: { 101: 1, 4: 1, 15: 1 }, st: 18, name: 'Pólvora (carvão, areia e cascalho)' },
+  { out: [153, 12], need: { 102: 1, 152: 1 }, st: 18, name: 'Munição de pistola (12)' },
+  { out: [154, 10], need: { 102: 1, 152: 2 }, st: 18, name: 'Munição de fuzil (10)' },
+  { out: [155, 4], need: { 102: 1, 103: 1, 152: 2 }, st: 18, name: 'Munição de sniper (4)' },
+  { out: [156, 6], need: { 102: 1, 152: 1, 105: 2 }, st: 18, name: 'Cartuchos calibre 12 (6)' },
+  { out: [145, 1], need: { 102: 4, 7: 1 }, st: 18, name: 'Pistola (15 tiros, semiautomática)' },
+  { out: [146, 1], need: { 102: 10, 7: 3, 103: 1 }, st: 18, name: 'Metralhadora (30 tiros, automática: segure)' },
+  { out: [147, 1], need: { 102: 8, 9: 2, 104: 2, 7: 3 }, st: 18, name: 'Sniper (luneta 6×: clique direito para mirar)' },
+  { out: [148, 1], need: { 102: 6, 7: 4 }, st: 18, name: 'Escopeta calibre 12 (9 bagos por tiro)' },
+  { out: [149, 2], need: { 102: 2, 152: 3 }, st: 18, name: 'Granadas (explodem em 3 s, quicam)' },
+  { out: [150, 2], need: { 9: 2, 105: 2, 101: 2 }, st: 18, name: 'Coquetéis molotov (fogo por 8 s)' },
+  { out: [151, 1], need: { 102: 2, 9: 1, 103: 1 }, st: 18, name: 'Lanterna tática (clique liga/desliga)' }
 ];
 for (let m = 0; m < PART_MATS.length; m++) {                       // receitas: 3 blocos -> 6 lajes · 6 blocos -> 4 escadas
   const base = PART0 + m * 6, mat = PART_MATS[m];
@@ -242,6 +275,66 @@ function iconOf(id) {
     else if (id === 132) {                                                 // lanterna de mão: alça, tampa, vidro âmbar com chama, base
       P(line(6, 1, 10, 1), '#2a2a30'); P([[5, 2], [11, 2]], '#2a2a30'); g.fillStyle = '#2a2a30'; g.fillRect(5, 3, 7, 2); g.fillRect(5, 12, 7, 2);
       g.fillStyle = '#ffb648'; g.fillRect(6, 5, 5, 7); g.fillStyle = '#fff2a8'; g.fillRect(8, 7, 2, 3); P([[5, 5], [5, 11], [11, 5], [11, 11], [5, 8], [11, 8]], '#2a2a30');
+    }
+    else if (id === 140) {                                                 // bazuca: tubo verde-oliva, foguete vermelho, mira e empunhaduras
+      g.fillStyle = '#4c5a32'; g.fillRect(1, 6, 13, 4); g.fillStyle = '#6c7c48'; g.fillRect(1, 6, 13, 1); g.fillStyle = '#323c20'; g.fillRect(1, 9, 13, 1);
+      g.fillStyle = '#2a2a30'; g.fillRect(0, 5, 2, 6); g.fillRect(12, 5, 2, 6); g.fillRect(6, 10, 2, 4); g.fillRect(9, 10, 1, 2); g.fillStyle = '#1c1c22'; g.fillRect(5, 4, 3, 2);
+      g.fillStyle = '#d8283c'; g.fillRect(14, 7, 2, 2);
+    }
+    else if (id === 141) {                                                 // metralhadora de galinhas: corpo cinza, cartucho de milho, galinha saindo do cano
+      g.fillStyle = '#7a7e8a'; g.fillRect(1, 7, 9, 4); g.fillStyle = '#a4a8b4'; g.fillRect(1, 7, 9, 1); g.fillStyle = '#4a4e58'; g.fillRect(3, 11, 2, 3); g.fillRect(9, 6, 2, 6);
+      g.fillStyle = '#e6c84a'; g.fillRect(2, 5, 4, 2);
+      g.fillStyle = '#f6f6f0'; g.fillRect(11, 5, 4, 5); g.fillStyle = '#d8283c'; g.fillRect(12, 3, 2, 2); g.fillStyle = '#f0aa28'; g.fillRect(15, 7, 1, 2); P([[13, 6]], '#1c1c22');
+    }
+    else if (id === 142) {                                                 // gancho: corda e garra de 3 pontas
+      P(line(1, 15, 9, 7), '#a8865a'); P(line(2, 15, 10, 7), '#7a5c36'); g.fillStyle = '#9a9eaa'; g.fillRect(9, 5, 3, 3);
+      P(line(11, 5, 14, 2), '#c8ccd6'); P(line(10, 4, 10, 1), '#c8ccd6'); P(line(12, 6, 15, 6), '#c8ccd6'); P([[13, 1], [9, 1], [15, 7]], '#eef2fa');
+    }
+    else if (id === 143) {                                                 // martelo do trovão: cabeça de aço com faixa dourada e runa azul
+      handle(3, 14, 9, 8); g.fillStyle = '#8d929e'; g.fillRect(7, 2, 8, 6); g.fillStyle = '#b4b8c4'; g.fillRect(7, 2, 8, 1); g.fillStyle = '#5c606c'; g.fillRect(7, 7, 8, 1);
+      g.fillStyle = '#e0b030'; g.fillRect(10, 2, 2, 6); P([[13, 3], [12, 4], [13, 5], [12, 6]], '#7ad8ff');
+    }
+    else if (id === 144) {                                                 // canhão de buraco negro: corpo roxo-escuro e orbe com miolo preto
+      g.fillStyle = '#2a2236'; g.fillRect(1, 6, 9, 5); g.fillStyle = '#4a3c62'; g.fillRect(1, 6, 9, 1); g.fillStyle = '#1a1424'; g.fillRect(3, 11, 2, 3);
+      g.fillStyle = '#b070ff'; g.beginPath(); g.arc(12.5, 8.5, 3.4, 0, 7); g.fill(); g.fillStyle = '#05030a'; g.beginPath(); g.arc(12.5, 8.5, 1.8, 0, 7); g.fill();
+      P([[10, 4], [15, 12], [15, 4]], '#ffd27a');
+    }
+    else if (id === 145) {                                                 // pistola
+      g.fillStyle = '#26262c'; g.fillRect(3, 4, 11, 3); g.fillStyle = '#4a4a54'; g.fillRect(3, 4, 11, 1); g.fillStyle = '#1a1a1e'; g.fillRect(4, 7, 3, 6); g.fillRect(3, 11, 4, 2);
+      P([[8, 7], [8, 8], [9, 9], [10, 8]], '#1a1a1e'); P([[13, 3]], '#f2f2ec');
+    }
+    else if (id === 146) {                                                 // fuzil: coronha e guarda-mão de madeira, pente curvo
+      g.fillStyle = '#1e1e24'; g.fillRect(4, 6, 6, 3); g.fillRect(10, 7, 5, 1); g.fillStyle = '#8a5a30'; g.fillRect(0, 6, 4, 3); g.fillRect(10, 6, 3, 2); g.fillRect(1, 9, 2, 1);
+      g.fillStyle = '#1e1e24'; g.fillRect(6, 9, 2, 3); g.fillRect(7, 12, 2, 2); g.fillRect(4, 9, 1, 3); P([[13, 5]], '#1e1e24');
+    }
+    else if (id === 147) {                                                 // sniper com luneta
+      g.fillStyle = '#323c20'; g.fillRect(0, 8, 7, 3); g.fillStyle = '#1e1e24'; g.fillRect(6, 8, 10, 2); g.fillRect(4, 5, 6, 2); g.fillRect(5, 7, 1, 1); g.fillRect(8, 7, 1, 1);
+      g.fillStyle = '#5ac8ff'; g.fillRect(9, 5, 1, 2); g.fillStyle = '#1e1e24'; g.fillRect(5, 11, 1, 2);
+    }
+    else if (id === 148) {                                                 // escopeta de bomba
+      g.fillStyle = '#7a5230'; g.fillRect(0, 7, 4, 3); g.fillRect(8, 9, 4, 2); g.fillStyle = '#1e1e24'; g.fillRect(4, 7, 4, 3); g.fillRect(8, 7, 8, 1); g.fillRect(8, 8, 7, 1); g.fillRect(5, 10, 1, 2);
+    }
+    else if (id === 149) {                                                 // granada
+      g.fillStyle = '#4c5a32'; g.beginPath(); g.arc(8, 10, 4.6, 0, 7); g.fill(); g.fillStyle = '#323c20'; g.fillRect(4, 9, 9, 1); g.fillRect(8, 6, 1, 8);
+      g.fillStyle = '#8d929e'; g.fillRect(6, 3, 4, 3); g.fillRect(10, 4, 2, 6); P([[4, 2], [3, 3], [4, 4], [5, 3]], '#c8ccd6');
+    }
+    else if (id === 150) {                                                 // molotov: garrafa verde, pano e chama
+      g.fillStyle = '#3c8a4a'; g.fillRect(5, 7, 6, 8); g.fillRect(7, 4, 2, 3); g.fillStyle = '#7ac88a'; g.fillRect(6, 8, 1, 5);
+      g.fillStyle = '#e8d8b0'; g.fillRect(7, 2, 2, 2); P([[8, 1], [9, 0], [7, 0]], '#ff8a20'); P([[8, 0]], '#ffe070');
+    }
+    else if (id === 151) {                                                 // lanterna tática com facho
+      g.fillStyle = '#1e1e24'; g.fillRect(2, 7, 8, 3); g.fillRect(10, 6, 3, 5); g.fillStyle = '#fff2a8'; g.fillRect(13, 6, 1, 5); P([[14, 5], [15, 4], [14, 11], [15, 12], [15, 8]], '#fff8d0'); P([[5, 6]], '#d8283c');
+    }
+    else if (id === 152) {                                                 // pólvora
+      const pts = []; for (let yy = 7; yy < 14; yy++) for (let xx = 2; xx < 14; xx++) if (Math.abs(xx - 7.5) < (yy - 6) * 0.9) pts.push([xx, yy]); P(pts, '#3a3a40'); P([[6, 10], [9, 11], [7, 12], [10, 13], [5, 13]], '#6a6a74');
+    }
+    else if (id >= 153 && id <= 156) {                                     // munições: estojos de latão com ponta (cartucho 12 = vermelho)
+      const n = id === 155 ? 2 : 3, tall = id === 154 ? 9 : id === 155 ? 11 : id === 156 ? 8 : 6, w = id === 156 ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        const x0 = 3 + k * (w + 2), y1 = 14, y0 = y1 - tall;
+        g.fillStyle = id === 156 ? '#c8281e' : '#d8a838'; g.fillRect(x0, y0 + 2, w, tall - 2); g.fillStyle = id === 156 ? '#e0b030' : '#f0d070'; g.fillRect(x0, y1 - 1, w, 1);
+        g.fillStyle = id === 156 ? '#e0b030' : '#b8784a'; g.fillRect(x0, y0, w, 2);
+      }
     }
     else if (id === 106) { handle(3, 13, 11, 5); handle(6, 12, 13, 8); P([[11, 4], [12, 3], [12, 5], [13, 4]], '#ff9922'); P([[11, 5], [12, 4]], '#fff088'); }
     else if (TOOL[id]) {

@@ -201,9 +201,9 @@ const newMemWorld = () => ({
   player: null, inv: { order: [], n: {} }, sel: 0, creative: false, timeA: 1.15, weatherMode: 0, edits: [], gen: 2
 });
 // mundos que acompanham o jogo (worlds/*.json, gerados por tools/): importados UMA vez para o banco (IndexedDB)
-const BUNDLED_WORLDS = ['mansao-moderna-v3', 'apartamento-moderno-v2', 'apartamento-aconchegante-v2', 'loft-de-tijolos-v2', 'loft-industrial-v6', 'chale-na-neve-v7'];
+const BUNDLED_WORLDS = ['mansao-moderna-v3', 'apartamento-moderno-v2', 'apartamento-aconchegante-v2', 'loft-de-tijolos-v2', 'loft-industrial-v6', 'chale-na-neve-v9'];
 const GOLDEN_HOUR = { w_loft_tijolos_v2: 3.01, w_loft_industrial_v6: 0.131 };   // mundos que começam com o relógio parado na hora dourada (a hora vem no arquivo do mundo)
-const BUNDLED_FILE = { w_mansao_moderna_v3: 'mansao-moderna-v3', w_apartamento_moderno_v2: 'apartamento-moderno-v2', w_apartamento_aconchegante_v2: 'apartamento-aconchegante-v2', w_loft_tijolos_v2: 'loft-de-tijolos-v2', w_loft_industrial_v6: 'loft-industrial-v6', w_chale_neve_v7: 'chale-na-neve-v7' };   // id do mundo -> arquivo em worlds/
+const BUNDLED_FILE = { w_mansao_moderna_v3: 'mansao-moderna-v3', w_apartamento_moderno_v2: 'apartamento-moderno-v2', w_apartamento_aconchegante_v2: 'apartamento-aconchegante-v2', w_loft_tijolos_v2: 'loft-de-tijolos-v2', w_loft_industrial_v6: 'loft-industrial-v6', w_chale_neve_v9: 'chale-na-neve-v9' };   // id do mundo -> arquivo em worlds/
 // volta um mundo embutido ao projeto original (descarta as edições salvas): recarrega worlds/<arquivo>.json por cima do mundo no banco
 async function restoreBundled(w) {
   const name = BUNDLED_FILE[w.id]; if (!name) return false;
@@ -225,7 +225,8 @@ async function importBundledWorlds() {
       if (!res.ok) continue;
       const w = await res.json();
       const have = await dbAll();
-      if (!have.some((x) => x.id === w.id)) await dbPut(w);
+      const ok = have.some((x) => x.id === w.id) || await dbPut(w);
+      if (!ok) continue;                                                  // sem banco (ex.: ?nodb=1): não marca como importado, tenta de novo na próxima abertura
       localStorage.setItem(flag, '1');
       if (!first) first = w.id;
     } catch (e) { /* offline, file:// ou sem armazenamento: o jogo segue sem o mundo extra */ }

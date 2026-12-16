@@ -714,7 +714,7 @@ function workerMain() {
             const a = get(x, y, z);
             if (a === 0 || (a === 10) !== water || PLANT_LAYER[a] !== undefined || BOXES[a]) { mask[n] = 0; continue; }
             const nb = get(x + (d === 0 ? s : 0), y + (d === 1 ? s : 0), z + (d === 2 ? s : 0));
-            if (water ? (nb !== 0 && !FLOATY[nb]) : (nb !== 0 && !(TR[nb] === 1 && nb !== a))) { mask[n] = 0; continue; }
+            if (water ? (nb !== 0 && !FLOATY[nb] && !BOXES[nb]) : (nb !== 0 && !(TR[nb] === 1 && nb !== a))) { mask[n] = 0; continue; }
             const layer = BLK[a][d === 1 ? (s > 0 ? 0 : 1) : 2];
             if (water) { mask[n] = 1 | (layer << 1) | (3 << 9) | (3 << 11) | (3 << 13) | (3 << 15); has = true; continue; }
             const a0 = aoCorner(d, u, v, s, -1, -1, y0), a1 = aoCorner(d, u, v, s, 1, -1, y0);

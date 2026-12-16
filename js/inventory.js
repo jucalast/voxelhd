@@ -5,13 +5,13 @@ const inv = { slots: new Array(INV_SIZE).fill(null), n: {} };   // n = contagem 
 let creative = false;
 
 // ferramentas e o acendedor não empilham; todo o resto vai até 64
-function maxStack(id) { return (TOOL[id] || id === 106 || (id >= 127 && id <= 130) || id === 132) ? 1 : 64; }
+function maxStack(id) { return (TOOL[id] || id === 106 || (id >= 127 && id <= 130) || id === 132 || (id >= 140 && id <= 148) || id === 151) ? 1 : (id === 149 || id === 150) ? 16 : 64; }   // 140-148, 151: armas · granada/molotov: 16
 
 // durabilidade: só ferramentas; ao chegar a 0 a ferramenta quebra
 const TOOL_DUR = [0, 40, 90, 180, 600];                 // por nível: madeira, pedra, ferro, diamante
 const LANTERN_FUEL = 600;                                // lanterna de mão: 10 min acesa por carvão (sobrevivência)
 const IGNITER_USES = 8;                                  // acendedor manual: 8 fogos antes de gastar (sobrevivência)
-const maxDur = (id) => (TOOL[id] ? TOOL_DUR[TOOL[id].t] : id === 132 ? LANTERN_FUEL : id === 106 ? IGNITER_USES : 0);
+const maxDur = (id) => (TOOL[id] ? TOOL_DUR[TOOL[id].t] : id === 132 ? LANTERN_FUEL : id === 106 ? IGNITER_USES : (typeof GUNS !== 'undefined' && GUNS[id]) ? GUNS[id].mag : 0);   // arma de fogo: dur = balas no pente
 function mkStack(id, count) { const s = { id, count }; const d = maxDur(id); if (d) s.dur = d; return s; }
 
 function invRecount() {

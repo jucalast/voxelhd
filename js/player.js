@@ -3,7 +3,7 @@
 /* ---------------------------------------------------------------------
    Jogador / física
    --------------------------------------------------------------------- */
-const P = { x: 8.5, y: 90, z: 8.5, vx: 0, vy: 0, vz: 0, yaw: 0.6, pitch: -0.1, ground: false, fly: false };
+const P = { x: 8.5, y: 90, z: 8.5, vx: 0, vy: 0, vz: 0, yaw: 0.6, pitch: -0.1, ground: false, fly: false, launch: 0 };   // launch > 0: arremessado (explosão, gancho): quase sem controle no ar, o embalo continua
 const EYE = 1.62, HALF = 0.3, HGT = 1.8;
 // toque: celulares/tablets (inclui iPadOS que se apresenta como Mac) ou navegador sem Pointer Lock (iOS Safari)
 const _mm = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
@@ -89,7 +89,7 @@ function updatePlayer(dt) {
   let speed = P.fly ? ((keys.ControlLeft || keys.ShiftLeft && f) ? 24 : 12) : (sprint ? 6.2 : 4.3);
   if (inWater && !P.fly) speed *= 0.6;
   const moving = Math.abs(f) > 0.08 || Math.abs(r) > 0.08;
-  const k = Math.min(1, dt * (P.ground || P.fly ? 13 : 3.5));
+  const k = Math.min(1, dt * (P.launch > 0 ? 0.35 : P.ground || P.fly ? 13 : 3.5));
   P.vx += (wx * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vx) * k;
   P.vz += (wz * speed * (moving ? Math.min(1, Math.hypot(f, r)) : 0) - P.vz) * k;
   if (P.fly) {
@@ -105,6 +105,7 @@ function updatePlayer(dt) {
   }
   P.ground = false;
   moveAxis('x', P.vx * dt, true); moveAxis('z', P.vz * dt, true); moveAxis('y', P.vy * dt, false);
+  if (P.launch > 0) { P.launch -= dt; if (P.ground) P.launch = 0; }              // pousou: volta o controle normal
   if (P.y < -20) { P.y = 90; P.vy = 0; }
   const hs = Math.hypot(P.vx, P.vz);
   bobAmp += ((P.ground && !P.fly ? Math.min(1, hs / 4.3) : 0) - bobAmp) * Math.min(1, dt * 8);

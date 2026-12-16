@@ -78,8 +78,8 @@ lp += vec3(gust * 0.036 + leaf * 0.014, leaf * 0.018, gust * 0.028 + cos(uTime *
 const progWorld = program(WORLD_VS, `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler3D;
 uniform sampler2DArray uTex, uNorm; uniform sampler2DShadow uShadow; uniform sampler3D uLV; uniform sampler2D uBio; uniform float uEyeY;
-uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime, uWet, uAdapt; uniform vec4 uPom; // uWet = chão molhado (0..1). uPom = passos max, passos min, distancia, passos autossombra
-uniform vec4 uLights[8]; uniform int uLightN;
+uniform vec3 uL, uLCol, uAmbS, uAmbG, uFogC, uFogS, uSun; uniform vec2 uFogR, uEyeXZ; uniform float uShOn, uShTexel, uTime, uWet, uAdapt, uDark, uDayK; uniform vec4 uPom; // uWet = chão molhado (0..1). uPom = passos max, passos min, distancia, passos autossombra
+uniform vec4 uLights[8]; uniform int uLightN; uniform vec4 uSpot; uniform vec3 uSpotD;   // uSpot: lanterna tática (posição relativa ao olho, força; 0 = desligada)
 in vec2 vUV; flat in float vLayer; flat in int vFace; flat in float vSky; flat in float vBL; in float vAO; in vec3 vRel; in vec4 vSh;
 out vec4 o;
 ${GLSL_COMMON}
@@ -222,6 +222,7 @@ sh2 = mix(1.0, occ, clamp(amp / 0.05, 0.0, 1.0) * smoothstep(0.1, 0.4, ndg));
   vec3 amb = mix(uAmbG, uAmbS, N.y * 0.5 + 0.5) * vAO * skyF * cav * uAdapt;   // uAdapt: adaptação do olho (de dia, dentro de casa a pupila abre)
   vec3 trans = (abs(lay - 7.0) < 0.5) ? uLCol * 0.30 * max(-ndg, 0.0) * mix(0.5, 1.0, vAO) : vec3(0.0);  // luz atravessando as folhas
   vec3 col = alb * (direct + trans + amb);
+  { float gl2 = dot(alb, vec3(0.30, 0.59, 0.11)); vec3 tint = mix(vec3(0.040, 0.046, 0.064), vec3(0.150, 0.132, 0.108), uDayK); col += mix(alb, vec3(gl2), mix(0.55, 0.10, uDayK)) * tint * uDark; }   // adaptação ao escuro: de noite pouca cor e tom frio (bastonetes); de dia, dentro de casa, o olho se ajusta e a cor se mantém, quente e mais clara
   float bl = blL / 7.0;                                                   // luz de bloco propagada: ilumina cavernas e interiores
   col += alb * vec3(1.0, 0.77, 0.50) * (bl * bl) * 1.6 * (plant ? 0.6 : 1.0);
   if (wet > 0.001) {                                                       // reflexo do céu (Fresnel) e brilho do sol nas poças
@@ -266,6 +267,11 @@ float att = abs(uLights[i].w) / (1.0 + 0.16 * ld2);
 float lnd = plant ? 0.8 : max(dot(N, normalize(lv)), 0.22);
 col += alb * (uLights[i].w < 0.0 ? vec3(1.25, 1.04, 0.82) : vec3(1.45, 0.86, 0.42)) * att * lnd;
   }
+  if (uSpot.w > 0.0) {                                                                                     // facho da lanterna tática (cone de ~20°, até ~40 m)
+    vec3 sv = uSpot.xyz - vRel; float sd2 = max(dot(sv, sv), 0.01); vec3 sn = sv * inversesqrt(sd2);
+    float cone = smoothstep(0.90, 0.975, dot(-sn, uSpotD)) + 0.25 * smoothstep(0.80, 0.92, dot(-sn, uSpotD));
+    col += alb * vec3(1.2, 1.12, 0.98) * uSpot.w * cone / (1.0 + 0.02 * sd2) * (plant ? 0.8 : max(dot(N, sn), 0.0));
+  }
   float f = 1.0 - (1.0 - smoothstep(uFogR.x, uFogR.y, dist)) * exp(-dist * 0.0007);
   vec3 vd = vRel / max(dist, 0.001);
   vec3 fc = mix(uFogC, uFogS, pow(max(dot(vd, uSun), 0.0), 5.0));
@@ -296,7 +302,7 @@ void main(){
   // ---- água em pixel: grade de 16 pixels por bloco, 4 tons que correm em passos de tempo (~5 quadros/s), brilhos pontuais ----
   vec3 N = NRM[vFace];
   vec2 w = uEyeXZ + vRel.xz;
-  vec2 pw = vFace == 2 ? w : vec2(w.x + w.y, vRel.y + uEyeY + floor(uTime * 10.0) * 0.28);   // lados: a água escorre para baixo (cachoeiras)
+  vec2 pw = vFace == 2 ? w : vec2(w.x + w.y, vRel.y + uEyeY);   // lados: mesma grade da superfície, sem escorrer (água parada vista pelo vidro)
   vec2 q = floor(pw * 16.0) / 16.0;
   float ts = floor(uTime * 5.0) / 5.0;
   float v = vnoise(q * 2.3 + vec2(ts * 0.55, ts * 0.32)) * 0.58 + vnoise(q * 5.2 - vec2(ts * 0.85, -ts * 0.3)) * 0.42;
@@ -443,7 +449,7 @@ void main(){
   o = vec4(grade(uCol * shade), uAlpha * (1.0 - d * 0.45));
 }`);
 
-const UW = uniforms(progWorld, ['uSc', 'uBias', 'uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uPom', 'uShOff', 'uTime', 'uSeed', 'uCold', 'uWind', 'uWindT', 'uLights', 'uLightN', 'uWet', 'uLV', 'uEyeY', 'uBio', 'uAdapt']);
+const UW = uniforms(progWorld, ['uSc', 'uBias', 'uVP', 'uLVP', 'uOff', 'uTex', 'uShadow', 'uL', 'uLCol', 'uAmbS', 'uAmbG', 'uFogC', 'uFogS', 'uSun', 'uFogR', 'uEyeXZ', 'uShOn', 'uShTexel', 'uNorm', 'uPom', 'uShOff', 'uTime', 'uSeed', 'uCold', 'uWind', 'uWindT', 'uLights', 'uLightN', 'uSpot', 'uSpotD', 'uWet', 'uLV', 'uEyeY', 'uBio', 'uAdapt', 'uDark', 'uDayK']);
 const US = uniforms(progShadow, ['uLVP', 'uOff', 'uTex', 'uSc', 'uBias']);
 const UT = uniforms(progWater, ['uSc', 'uBias', 'uVP', 'uLVP', 'uOff', 'uL', 'uLCol', 'uAmbS', 'uFogC', 'uFogS', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uFogR', 'uEyeXZ', 'uTime', 'uSeed', 'uCold', 'uWind', 'uBio', 'uEyeY']);
 const UK = uniforms(progSky, ['uF', 'uR', 'uU', 'uSun', 'uZen', 'uHor', 'uSunGlow', 'uAmbS', 'uTan', 'uAsp', 'uNight', 'uTime', 'uEyeY', 'uCloudH', 'uEyeXZ', 'uSeed', 'uCold', 'uOver', 'uAurora', 'uRainbow', 'uHalo']);

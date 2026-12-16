@@ -219,11 +219,14 @@ function drawPlayerModel(VP, ex, ey, ez, light, dt) {
   draw('legR', at('legR', m4.rx(sit ? legA : -legA)));
   draw('legL', at('legL', m4.rx(legA)));
   draw('body', at('body'));
-  const armR = at('armR', m4.rx(-walk * 0.8 + sw * 1.3 + (held === -1 ? 0 : 0.12)), m4.rz(-0.05 - breath));
+  const id = typeof selItem === 'function' ? (selItem() || 0) : 0;
+  const gm = typeof GUN_MODELS !== 'undefined' && !sit ? GUN_MODELS[id] : null, aim = Math.PI / 2 + P.pitch * 0.9;   // arma: os dois braços apontam para onde a cabeça olha
+  const armR = gm ? at('armR', m4.ry(dy), m4.rx(aim)) : at('armR', m4.rx(-walk * 0.8 + sw * 1.3 + (held === -1 ? 0 : 0.12)), m4.rz(-0.05 - breath));
   draw('armR', armR);
-  draw('armL', at('armL', m4.rx(walk * 0.8), m4.rz(0.05 + breath)));
+  draw('armL', gm && !gm.oneHand ? at('armL', m4.ry(dy - 0.55), m4.rx(aim)) : at('armL', m4.rx(walk * 0.8), m4.rz(0.05 + breath)));
   draw('head', at('head', m4.ry(dy), m4.rx(P.pitch)));
-  const id = typeof selItem === 'function' ? (selItem() || 0) : 0, m = id > 0 ? itemMesh(id) : null;   // item na mão direita
+  if (gm) drawWeaponMesh(id, m4.mul(VP, m4.chain(armR, m4.t(0, -0.6, 0), m4.rx(-Math.PI / 2))));   // arma em tamanho real na mão (cano para a frente)
+  const m = id > 0 && !gm ? itemMesh(id) : null;   // item na mão direita
   if (m) {
     const flat = m.atlas === 1, unit = flat ? 6 : 5;
     const pose = flat ? m4.chain(m4.t(0, -0.62, -0.1), m4.rx(-1.2), m4.ry(-1.5), m4.s(0.75)) : m4.chain(m4.t(0, -0.66, -0.18), m4.rx(-0.3), m4.ry(0.75), m4.s(0.5));

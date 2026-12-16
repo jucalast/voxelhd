@@ -772,7 +772,7 @@ console.log('Lajes, escadas e mundos embutidos');
     }
     assert.strictEqual(owner.size, all.size, 'luzes sem interruptor: ' + [...all].filter((k) => !owner.has(k)).join(' '));
   };
-  test('Chalé na Neve: interruptores já ligados às luzes de cada cômodo (fiação embutida)', () => checkSwitches('chale-na-neve-v7.json', 13));
+  test('Chalé na Neve: interruptores já ligados às luzes de cada cômodo (fiação embutida)', () => checkSwitches('chale-na-neve-v9.json', 13));
   test('Loft Industrial: cada luz da casa obedece a exatamente um dos 4 interruptores', () => {
     const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'loft-industrial-v6.json'), 'utf8'));
     const grid = new Map(), S = powerSim(grid), MD = S.MD;
@@ -1096,6 +1096,188 @@ test('invFindHotbar só procura nos 9 primeiros slots', () => {
   I.invLoad({ slots: [null, [1, 2], ...new Array(30).fill(null), [3, 1]] });
   assert.strictEqual(I.invFindHotbar(1), 1);
   assert.strictEqual(I.invFindHotbar(3), -1);        // está no slot 33 (mochila)
+});
+
+// ---------- armas (weapons.js + mobs.js com mundo simulado) ----------
+console.log('Armas (weapons.js)');
+function loadWeapons() {
+  const code = fs.readFileSync(path.join(root, 'js', 'mobs.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'js', 'weapons.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'js', 'zombies.js'), 'utf8');
+  return new Function(`
+    const W = new Map(); const k = (x, y, z) => x + ',' + y + ',' + z;
+    const getBlock = (x, y, z) => {
+      if (x < -50 || x > 300 || z < -50 || z > 300) return -1;
+      const v = W.get(k(x, y, z)); if (v !== undefined) return v;
+      if (y < 0) return 3;
+      if (y < 10) return 3;
+      if (y === 10) return 1;
+      return 0;
+    };
+    const setBlock = (x, y, z, id) => W.set(k(x, y, z), id);
+    const solid = (id) => id !== 0 && id !== 10 && !(id >= 11 && id <= 14);
+    const isPlant = (id) => id >= 11 && id <= 14, isModel = () => false, isDoor = () => false;
+    const MD = { usage: {}, pair: {} }, H = 128, EYE = 1.62;
+    const P = { x: 100.5, y: 11, z: 100.5, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, ground: true, launch: 0 };
+    let timeA = 1.2, creative = false, held = -1, selId = 0; const selTool = () => null, selItem = () => selId;
+    const sounds = []; const puff = () => sounds.push(1);
+    const drops = []; const spawnDrop = (id, count, x, y, z) => drops.push({ id, count, x, y, z });
+    const dropOf = (id) => [id, 1];
+    const WEAPONS = { 140: { k: 'rocket', cd: 0.8 }, 141: { k: 'chicken', cd: 0.07 }, 142: { k: 'hook', cd: 0.3 }, 143: { k: 'thunder', cd: 1.0 }, 144: { k: 'hole', cd: 3.0 } };
+    const GUNS = { 145: { ammo: 153, mag: 15, cd: 0.17, auto: false, dmg: 5, pellets: 1, hip: 0.02, ads: 0.004, recoil: 0.03, reload: 1.3, range: 90, zoom: 1.35 },
+      146: { ammo: 154, mag: 30, cd: 0.095, auto: true, dmg: 4, pellets: 1, hip: 0.035, ads: 0.008, recoil: 0.018, reload: 2.1, range: 140, zoom: 1.6 } };
+    const THROWN = { 149: { k: 'grenade' }, 150: { k: 'molotov' } }, FLASHLIGHT = 151, NAMES = { 153: 'Munição de pistola' }, MATFREQ = {};
+    let ready = true, touchMode = false; const startPlay = () => {};
+    let locked = true, uiOpen = false, sel = 0; const updateHotbar = () => {}, renderUI = () => {}, invChanged = () => {}, toasts = [], toast = (t) => toasts.push(t);
+    const inv = { slots: [null], n: {} };
+    const invTake = (id, c) => { const m = Math.min(c, inv.n[id] || 0); inv.n[id] = (inv.n[id] || 0) - m; return m; };
+    const invTakeSlot = (i, c) => { inv.slots[i].count -= c; if (!inv.slots[i].count) inv.slots[i] = null; };
+    const spawnDebris = () => {}, isSolidRay = (b) => b > 0 && b !== 10;
+    const raycast = (ox, oy, oz, dx, dy, dz, maxD) => {         // passo fino (suficiente para os testes)
+      for (let t = 0; t <= maxD; t += 0.01) { const x = Math.floor(ox + dx * t), y = Math.floor(oy + dy * t), z = Math.floor(oz + dz * t), b = getBlock(x, y, z);
+        if (isSolidRay(b)) return { x, y, z, t, hx: ox + dx * t, hy: oy + dy * t, hz: oz + dz * t }; }
+      return null;
+    };
+    ${code}
+    return { W, P, mobs, drops, spawnMob, updateMobs, launchMob, stepFlyingMob, explode, weaponFire, updateWeapons, WPN, getBlock, inv, toasts, weaponReload,
+      HP, hurtPlayer, setTime: (v) => { timeA = v; },
+      setHeld: (h, id) => { held = h; selId = id; }, setSlot: (st) => { inv.slots[0] = st; selId = st ? st.id : 0; }, setCreative: (v) => { creative = v; } };
+  `)();
+}
+test('animal arremessado voa, quica e pousa de pé (volta a andar)', () => {
+  const A = loadWeapons(); const m = A.spawnMob('pig', 100.5, 11, 100.5);
+  A.launchMob(m, 6, 9, 0);
+  let maxY = 0; for (let t = 0; t < 6 && m.fly; t += 0.05) { A.stepFlyingMob(m, 0.05); maxY = Math.max(maxY, m.y); }
+  assert.strictEqual(m.fly, false, 'deveria ter pousado'); assert.ok(Math.abs(m.y - 11) < 0.01, 'y ' + m.y);
+  assert.ok(maxY > 12 && m.x > 102, 'deveria ter voado: alturaMax ' + maxY.toFixed(1) + ' x ' + m.x.toFixed(1));
+  assert.strictEqual(A.mobs.length, 1);
+});
+test('queda de muito alto espatifa o animal e solta o item', () => {
+  const A = loadWeapons(); const m = A.spawnMob('sheep', 100.5, 45, 100.5);
+  A.launchMob(m, 0, 0, 0);
+  for (let t = 0; t < 5 && A.mobs.length; t += 0.05) A.stepFlyingMob(m, 0.05);
+  assert.strictEqual(A.mobs.length, 0); assert.strictEqual(A.drops[0].id, 28);
+});
+test('explosão: cratera dentro do raio, nada fora; arremessa o animal e dá rocket jump no jogador', () => {
+  const A = loadWeapons(); const m = A.spawnMob('pig', 103.5, 11, 100.5); m.hp = 999;
+  const n = A.explode(100.5, 10.5, 100.5, 3.2, 12);
+  assert.ok(n > 60, 'quebrou só ' + n);
+  assert.strictEqual(A.getBlock(100, 10, 100), 0); assert.strictEqual(A.getBlock(100, 8, 100), 0);
+  assert.strictEqual(A.getBlock(105, 10, 100), 1, 'fora do raio não quebra'); assert.strictEqual(A.getBlock(100, 5, 100), 3);
+  assert.ok(m.fly && m.vy > 5 && m.vx > 5, 'o animal deveria voar para longe');
+  assert.ok(A.P.vy > 15 && A.P.launch > 0, 'rocket jump: vy ' + A.P.vy.toFixed(1));
+});
+test('foguete voa reto, explode na parede e não atravessa', () => {
+  const A = loadWeapons();
+  for (let y = 11; y <= 14; y++) for (let z = 95; z <= 106; z++) A.W.set('110,' + y + ',' + z, 3);   // parede em x=110
+  A.weaponFire(140, [1, 0, 0]);
+  for (let t = 0; t < 2 && A.WPN.proj.length; t += 0.02) A.updateWeapons(0.02);
+  assert.strictEqual(A.WPN.proj.length, 0, 'o foguete deveria ter explodido');
+  assert.strictEqual(A.getBlock(110, 12, 100), 0, 'abriu buraco na parede');
+  assert.strictEqual(A.getBlock(116, 12, 100), 0, 'atrás da parede é ar mesmo'); assert.strictEqual(A.getBlock(114, 10, 100), 1, 'longe do impacto o chão fica');
+});
+test('metralhadora de galinhas: dispara em rajada e cada galinha vira um animal de verdade', () => {
+  const A = loadWeapons(); A.P.pitch = -0.3;
+  for (let t = 0; t < 0.5; t += 0.02) { A.weaponFire(141, [0.9, -0.43, 0]); A.updateWeapons(0.02); }
+  for (let t = 0; t < 4; t += 0.05) { A.updateWeapons(0.05); A.updateMobs(0.05); }
+  assert.strictEqual(A.WPN.proj.length, 0);
+  const hens = A.mobs.filter((m) => m.type === 'chicken');            // (updateMobs também faz nascer bichos aleatórios de dia)
+  assert.ok(hens.length >= 5, 'galinhas: ' + hens.length); assert.ok(hens.every((m) => !m.fly && Math.abs(m.y - 11) < 0.05), 'todas pousadas no chão');
+});
+test('gancho: prende no bloco e puxa o jogador enquanto o botão está apertado; soltar solta', () => {
+  const A = loadWeapons(); A.W.set('100,20,110', 3);
+  A.setHeld(0, 142);
+  const d = [0, 20.5 - 12.62, 110 - 100.5], l = Math.hypot(...d);
+  A.weaponFire(142, d.map((v) => v / l));
+  for (let t = 0; t < 0.3 && !A.WPN.hook; t += 0.02) A.updateWeapons(0.02);
+  assert.ok(A.WPN.hook && !A.WPN.hook.mob, 'deveria ter prendido no bloco');
+  A.updateWeapons(0.02);
+  assert.ok(A.P.vz > 2 && A.P.vy > 1, 'deveria puxar: v ' + A.P.vy.toFixed(1) + ' ' + A.P.vz.toFixed(1));
+  A.setHeld(-1, 142); A.updateWeapons(0.02);
+  assert.strictEqual(A.WPN.hook, null);
+});
+
+test('pistola: um tiro por clique, acerta o animal na mira e gasta o pente', () => {
+  const A = loadWeapons(); const m = A.spawnMob('sheep', 100.5, 11, 106.5); m.hp = 999; m.moving = false; m.timer = 99;
+  A.setSlot({ id: 145, count: 1, dur: 15 }); A.setHeld(0, 145);
+  const d = [0, 11.6 - 12.62, 6], l = Math.hypot(...d), dir = d.map((v) => v / l);
+  for (let i = 0; i < 20; i++) { A.weaponFire(145, dir); A.updateWeapons(0.02); }          // botão segurado: semiautomática dispara 1 vez
+  assert.strictEqual(A.inv.slots[0].dur, 14); assert.strictEqual(m.hp, 994, 'deveria levar 5 de dano');
+  A.setHeld(-1, 145); A.updateWeapons(0.3); A.setHeld(0, 145); A.weaponFire(145, dir);
+  assert.strictEqual(A.inv.slots[0].dur, 13, 'novo clique, novo tiro');
+});
+test('metralhadora: automática dispara segurando; vidro estilhaça com o tiro', () => {
+  const A = loadWeapons(); A.W.set('100,12,104', 9);                                       // vidro na frente
+  A.setSlot({ id: 146, count: 1, dur: 30 }); A.setHeld(0, 146);
+  for (let t = 0; t < 0.5; t += 0.01) { A.weaponFire(146, [0, 0, 1]); A.updateWeapons(0.01); }
+  assert.ok(A.inv.slots[0].dur <= 26, 'deveria ter disparado várias: pente ' + A.inv.slots[0].dur);
+  assert.strictEqual(A.getBlock(100, 12, 104), 0, 'o vidro deveria quebrar');
+});
+test('recarga: leva o tempo da arma e tira a munição da mochila (sem munição avisa)', () => {
+  const A = loadWeapons(); A.setSlot({ id: 145, count: 1, dur: 2 }); A.setHeld(0, 145);
+  assert.strictEqual(A.weaponReload(), false); assert.ok(A.toasts.length, 'deveria avisar que falta munição');
+  A.inv.n[153] = 20;
+  assert.strictEqual(A.weaponReload(), true);
+  A.updateWeapons(0.05); assert.strictEqual(A.inv.slots[0].dur, 2, 'ainda recarregando');
+  for (let t = 0; t < 1.4; t += 0.05) A.updateWeapons(0.05);
+  assert.strictEqual(A.inv.slots[0].dur, 15); assert.strictEqual(A.inv.n[153], 7);
+});
+test('granada: quica no chão e só explode depois do pavio (~2,8 s)', () => {
+  const A = loadWeapons(); A.setSlot({ id: 149, count: 3 }); A.setHeld(0, 149);
+  A.weaponFire(149, [0, -0.2, 1]);
+  assert.strictEqual(A.inv.slots[0].count, 2); const g = A.WPN.proj[0]; assert.ok(g && g.k === 'grenade');
+  let minY = 99; for (let t = 0; t < 2.4; t += 0.02) { A.updateWeapons(0.02); minY = Math.min(minY, g.y); }
+  assert.strictEqual(A.WPN.proj.length, 1, 'não deveria ter explodido ainda'); assert.ok(minY > 10.9, 'atravessou o chão: y ' + minY.toFixed(2));
+  for (let t = 0; t < 0.6; t += 0.02) A.updateWeapons(0.02);
+  assert.strictEqual(A.WPN.proj.length, 0); assert.strictEqual(A.getBlock(Math.floor(g.x), 10, Math.floor(g.z)), 0, 'cratera');
+});
+test('zumbi: à noite persegue o jogador e bate (perde vida); no criativo não machuca', () => {
+  const A = loadWeapons(); A.setTime(4.7); A.mobs.length = 0;
+  const z = A.spawnMob('zombie', 108.5, 11, 100.5);
+  for (let t = 0; t < 8 && A.P.hp === 20; t += 0.05) A.updateMobs(0.05);
+  assert.ok(A.P.hp < 20 && A.P.hp >= 14, 'deveria ter levado dano: hp ' + A.P.hp);
+  assert.ok(Math.hypot(z.x - A.P.x, z.z - A.P.z) < 2, 'deveria ter chegado perto: ' + z.x.toFixed(1));
+  A.setCreative(true); const hp = A.P.hp;
+  for (let t = 0; t < 3; t += 0.05) A.updateMobs(0.05);
+  assert.strictEqual(A.P.hp, hp, 'criativo não perde vida');
+});
+test('zumbi: vive de dia (o sol não queima); fogo de molotov mata e solta pólvora', () => {
+  const A = loadWeapons(); A.setTime(1.2); A.mobs.length = 0; A.P.x = 150;
+  const z = A.spawnMob('zombie', 100.5, 11, 100.5);
+  for (let t = 0; t < 10; t += 0.05) { A.updateMobs(0.05); A.updateWeapons(0.05); }
+  assert.ok(A.mobs.includes(z) && z.hp === 20 && !(z.burn > 0), 'deveria continuar vivo no sol (hp ' + z.hp + ')');
+  z.burn = 30; z.hp = 3;
+  for (let t = 0; t < 5 && A.mobs.includes(z); t += 0.05) { A.updateMobs(0.05); A.updateWeapons(0.05); }
+  assert.ok(!A.mobs.includes(z), 'o fogo deveria matar');
+  assert.ok(A.drops.some((d) => d.id === 152), 'deveria soltar pólvora');
+});
+test('zumbis não entram um no outro nem no jogador: cada um ocupa o seu espaço', () => {
+  const A = loadWeapons(); A.setTime(4.7); A.mobs.length = 0; A.setCreative(true);
+  const zs = []; for (let i = 0; i < 6; i++) zs.push(A.spawnMob('zombie', 104.5 + i * 0.05, 11, 100.5 + (i % 2) * 0.05));
+  for (let t = 0; t < 6; t += 0.05) A.updateMobs(0.05);
+  let minD = 9; for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) minD = Math.min(minD, Math.hypot(zs[i].x - zs[j].x, zs[i].z - zs[j].z));
+  const minP = Math.min(...zs.map((z) => Math.hypot(z.x - A.P.x, z.z - A.P.z)));
+  assert.ok(minD > 0.5, 'dois zumbis sobrepostos: ' + minD.toFixed(2));
+  assert.ok(minP > 0.9, 'zumbi dentro do jogador: ' + minP.toFixed(2));
+});
+test('tiro na cabeça do zumbi dá dano dobrado', () => {
+  const A = loadWeapons(); A.setTime(4.7); A.mobs.length = 0;
+  const z1 = A.spawnMob('zombie', 100.5, 11, 95.5); z1.hp = 1000;
+  A.setSlot({ id: 145, count: 1, dur: 15 }); A.setHeld(0, 145); A.WPN.cool = 0; A.WPN.trig = false;
+  const body = 11 + 0.9 - (11 + 1.62), dB = [0, body / 5, -1]; let l = Math.hypot(...dB); A.weaponFire(145, dB.map((v) => v / l));
+  const dmgBody = 1000 - z1.hp; z1.hp = 1000; A.WPN.cool = 0; A.WPN.trig = false; A.WPN.bloom = 0;
+  const head = 11 + 1.7 - (11 + 1.62), dH = [0, head / 5, -1]; l = Math.hypot(...dH); A.setHeld(-1, 145); A.updateWeapons(0.01); A.setHeld(0, 145); A.weaponFire(145, dH.map((v) => v / l));
+  const dmgHead = 1000 - z1.hp;
+  assert.ok(dmgBody > 0 && Math.abs(dmgHead - dmgBody * 2) < 0.01, 'corpo ' + dmgBody + ' cabeça ' + dmgHead);
+});
+test('molotov: quebra no chão, espalha fogo que queima o animal e some', () => {
+  const A = loadWeapons(); const m = A.spawnMob('pig', 100.5, 11, 105.5); m.hp = 999; m.moving = false; m.timer = 99;
+  A.setSlot({ id: 150, count: 1 }); A.setHeld(0, 150);
+  A.weaponFire(150, [0, -0.45, 0.89]);
+  for (let t = 0; t < 1.5 && !A.WPN.fires.length; t += 0.02) A.updateWeapons(0.02);
+  assert.strictEqual(A.WPN.fires.length, 1, 'deveria ter fogo'); assert.strictEqual(A.inv.slots[0], null, 'gastou a garrafa');
+  for (let t = 0; t < 3; t += 0.05) A.updateWeapons(0.05);
+  assert.ok(m.hp < 999, 'o porco deveria queimar');
+  for (let t = 0; t < 8; t += 0.05) A.updateWeapons(0.05);
+  assert.strictEqual(A.WPN.fires.length, 0, 'o fogo apaga sozinho');
 });
 
 Promise.all(pending).then(() => console.log('\n' + passed + ' testes passaram' + (process.exitCode ? ' (com falhas)' : '')));

@@ -28,7 +28,7 @@ menu.addEventListener('click', (e) => {
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!uiOpen && !touchMode) menu.style.display = locked ? 'none' : 'flex';
-  if (!locked) { for (const k in keys) keys[k] = false; held = -1; brk = null; ignite = null; if (ready) saveCurrentWorld(false); }
+  if (!locked) { for (const k in keys) keys[k] = false; held = -1; WPN.adsHeld = false; brk = null; ignite = null; if (ready) saveCurrentWorld(false); }
 });
 let fovCur = 72;
 document.addEventListener('mousemove', (e) => {
@@ -70,6 +70,8 @@ document.addEventListener('keydown', (e) => {
     else { OPT.cine = !OPT.cine; saveOptions(); toast(OPT.cine ? 'Visual cinematográfico (bloom, raios de luz, tons quentes)' : 'Visual clássico'); }
   }
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
+  if (e.code === 'KeyR') weaponReload();                           // recarregar arma de fogo (weapons.js)
+  if (e.code === 'KeyX') weaponLightToggle();                      // lanterna acoplada / lanterna tática
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) setSel(n - 1); }
   if (e.code === 'Equal' || e.code === 'NumpadAdd') { R = Math.min(20, R + 1); OPT.dist = R; saveOptions(); }
   if (e.code === 'Minus' || e.code === 'NumpadSubtract') { R = Math.max(3, R - 1); OPT.dist = R; saveOptions(); }
@@ -174,6 +176,7 @@ function placeBlock(dir) {
 }
 canvas.addEventListener('mousedown', (e) => {
   if (!locked || touchMode) return;
+  if (e.button === 2 && isWeapon(selItem())) { WPN.adsHeld = true; return; }   // arma na mão: clique direito = mirar (weapons.js)
   if (e.button === 2) {
     if (selItem() === 132 && refuelLantern()) { /* lanterna de mão: reabastece com carvão */ }
     else if (selItem() === 106) { held = 3; }
@@ -184,4 +187,4 @@ canvas.addEventListener('mousedown', (e) => {
   }
   else if (e.button === 1 && target) { const tb = getBlock(target.x, target.y, target.z), i = invFindHotbar(MD.canon[tb] !== undefined ? MD.canon[tb] : tb); if (i >= 0) setSel(i); }
 });
-document.addEventListener('mouseup', () => { held = -1; brk = null; ignite = null; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a'; });
+document.addEventListener('mouseup', (e) => { if (e.button === 2) WPN.adsHeld = false; held = -1; brk = null; ignite = null; brkEl.style.display = 'none'; brkBar.style.background = '#ffd98a'; });

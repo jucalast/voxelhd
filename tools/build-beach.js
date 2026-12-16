@@ -1,5 +1,5 @@
 'use strict';
-/* tools/build-beach.js — acrescenta a casa completa (lounge, deck, piscina, cozinha, suíte, banheiro e sala de jogos) da "Casa de Praia" ao mundo "Chalé na Neve" (worlds/chale-na-neve-v7.json; rode depois de build-chalet.js).
+/* tools/build-beach.js — acrescenta a casa completa (lounge, deck, piscina, cozinha, suíte, banheiro e sala de jogos) da "Casa de Praia" ao mundo "Chalé na Neve" (worlds/chale-na-neve-v8.json; rode depois de build-chalet.js).
    Reprodução das imagens de referência do usuário (casa de praia aconchegante ao pôr do sol):
    - plataforma de arenito 2 blocos acima da areia, com degraus de pedra descendo para a praia; piscina de borda infinita com a lateral de vidro
    - térreo: fachada de vidro com colunas de arenito; lajes de concreto cinza com forro de madeira por baixo e spots; tijolo aparente
@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const H = 96, GV = 2;
-const FILE = path.join(root, 'worlds', 'chale-na-neve-v7.json');
+const FILE = path.join(root, 'worlds', 'chale-na-neve-v8.json');
 const world = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 const SEED = world.seed;
 const SITE = { x: -140, z: -390 };
@@ -203,7 +203,7 @@ function build() {
   put(17, 8, 14, 'prat_livros1', LT); put(17, 12, 14, 'prat_livros2', LT); put(17, 13, 13, 'jogos_tab'); put(17, 13, 12, 'mesa_cab');
   put(17, 14, 12, 'prancha_a', LT); put(17, 15, 12, 'prancha_b', LT); put(17, 15, 14, 'alvo_dardos', LT);
   put(14, 10, 12, 'sofaP_d', RT); put(14, 9, 12, 'sofaP_m', RT); put(14, 11, 12, 'sofaP_e', RT);
-  put(8, 11, 12, 'sinuca_a', KS); put(9, 11, 12, 'sinuca_b', KS);
+  put(9, 11, 12, 'sinuca_a', KS); put(8, 11, 12, 'sinuca_b', KS);
   for (const a of rg(6, 11)) for (const b of rg(9, 14)) if (!(b === 11 && (a === 8 || a === 9))) put(a, b, 12, 'tapete_juta');
   put(9, 11, 14, 'lum_sinuca', KS);
   put(7, 13, 12, 'gato', LT);

@@ -20,6 +20,9 @@ Requer um navegador com WebGL2 (Chrome, Edge, Firefox, Safari recentes).
 | Voar | `F` (Espaço sobe, Shift desce) |
 | Quebrar / colocar | segurar clique esquerdo / clique direito |
 | Escolher item | `1`–`9` ou roda do mouse |
+| Disparar arma / arremessar | clique esquerdo (segurar na metralhadora e nas armas absurdas) |
+| Mirar (zoom, luneta na sniper; trajetória nos arremessáveis) | segurar clique direito com a arma na mão |
+| Recarregar / lanterna acoplada | `R` / `X` |
 | Inventário e fabricação | `E` |
 | Modo criativo ↔ sobrevivência | `G` |
 | Clima | `C` |
@@ -177,11 +180,84 @@ Quinto mundo embutido (`worlds/loft-industrial-v6.json`, `node tools/build-mansi
 
 Peças novas: `conc_pol`, `conc_esc`, `tijolo_g`, `jl_{b,m,t}{,L,R,LR}` (janela de loft), `lareira_e`/`lareira_d`, `prat_led`, `prat_livros1/2`, `prat_planta`, `prat_vaso`, `prat_hera`, `tv_xl`, `rack2_f`/`rack2_n`, `sofa2_*`, `pufe2_t`, `pufe2_manta_t`, `tapete_losango`, `mesa2_a`/`mesa2_b`, `mesa_lat2`, `gato_t`, `lanterna_g`, `corrente`, `degrau_aco`, `guarda_vidro`, `ilha_m`, `banqueta2`, `pendente_lin`, `cafeteira`. Peças com "_t" já trazem o tapete embaixo (um bloco só comporta uma peça). Peças grandes (TV, mesa) usam caixas que saem do bloco, como permite o formato dos móveis.
 
+## Cidade Abandonada (mundo "Chalé na Neve + Praia + Cidade", `worlds/chale-na-neve-v9.json`)
+Gerada por `node tools/build-city.js`, que lê o `chale-na-neve-v8.json` e grava o v9. Fica na planície plana a leste da praia (x 290..469, z −545..−416), e o mundo começa na entrada da avenida.
+- **Ruas:** avenida leste-oeste e duas ruas, com calçadas, faixa amarela, faixas de pedestre, postes e semáforos apagados; o asfalto está rachado, com mato e cascalho.
+- **Prédios, todos mobiliados:**
+  - supermercado (gôndolas, caixas, geladeiras, depósito, escritório) e estacionamento;
+  - prédio de 5 andares com 10 apartamentos (sala, cozinha, quarto, banheiro), escada, portaria e lavanderia; o último andar desabou;
+  - lanchonete com piso xadrez, balcão, banquetas, cabines, cozinha e jukebox;
+  - oficina mecânica;
+  - delegacia com recepção, celas (uma trancada), sala do delegado e **arsenal**;
+  - posto de gasolina com cobertura, bombas e loja de conveniência;
+  - praça com fonte, bancos, árvores mortas e ponto de ônibus;
+  - igreja com vitrais, bancos, altar e torre com sino;
+  - hospital de 2 andares com consultórios, enfermaria, farmácia, quartos e UTI;
+  - 7 casas.
+- **Abandono:** vidros quebrados, buracos, musgo, trepadeiras, móveis revirados, entulho, telhados caídos, carros queimados, ônibus largado e barricada militar com caminhão.
+- **Loot:** 168 armários, geladeiras e estantes com comida, munição, granadas, molotovs e armas. As melhores armas estão no arsenal da delegacia e na guarita militar.
+- **Zumbis:** dentro da cidade (`world.zones`) nascem até 14, de dia e de noite, no nível do jogador.
+
 ## Energia (estilo redstone) — `js/power.js`
 
 Sistema construível de energia. **Condutores**: fio (no chão, acende quando energizado), interruptor de parede (clique liga/desliga), bateria (fonte sempre ligada), conduítes embutidos (concreto, forro, piso e tijolo com a mesma aparência dos blocos normais, para fiação escondida), corrente das lanternas, cabo do pendente, laje do mezanino com conduíte e a borda com LED. Condutores encostados (6 vizinhos) formam uma **rede**; ela está energizada se tiver interruptor ligado ou bateria. **Luminárias** (lâmpadas com versão ligada/desligada e peças com fita de LED — prateleiras, rack, armários, ilha, borda do mezanino) encostadas numa rede com interruptor ou bateria seguem a rede; redes sem interruptor nem bateria não mexem nas luzes (o clique manual continua valendo). O recálculo acontece quando um condutor ou uma luminária é colocado, quebrado ou alternado (`setBlock` → `powerChanged`). Peças na categoria **Energia** da paleta.
 
 No **Loft Industrial** há 4 interruptores com fiação embutida, cada luz da casa em exatamente uma rede (há teste): **sala** (spots e lanternas, ao lado da porta), **prateleiras** (LED da estante e do rack, junto da parede da TV), **cozinha** (pendente, armários, ilha e LED da borda do mezanino, sobre a bancada) e **mezanino** (abajur, arandela e luminária de piso, na parede do quarto).
+
+## Armas de fogo, arremessáveis e lanterna — `js/weapons.js`
+
+Tudo sai da **bancada** (aba Armas), inclusive a munição:
+
+| Item | Receita | Como funciona |
+|---|---|---|
+| Pólvora ×2 | carvão, areia, cascalho | ingrediente da munição e da granada |
+| **Pistola** | 4 ferro, 1 tábua | semiautomática, pente de 15, dano 5, munição de pistola (12 = 1 ferro + 1 pólvora) |
+| **Metralhadora** (fuzil automático) | 10 ferro, 3 tábuas, 1 ouro | automática (segure), pente de 30, ~10 tiros/s, munição de fuzil (10 = 1 ferro + 2 pólvora) |
+| **Sniper** | 8 ferro, 2 vidros, 2 diamantes, 3 tábuas | pente de 5, dano 40, atravessa até 3 animais, **luneta 6×**, munição de sniper (4 = 1 ferro + 1 ouro + 2 pólvora) |
+| **Escopeta calibre 12** | 6 ferro, 4 tábuas | 9 bagos por tiro, empurra o alvo, perde força com a distância, cartucho 12 (6 = 1 ferro + 1 pólvora + 2 fibras) |
+| **Granada** ×2 | 2 ferro, 3 pólvora | quica, explode em 2,8 s (cratera menor que a da bazuca) |
+| **Coquetel molotov** ×2 | 2 vidros, 2 fibras, 2 carvões | quebra ao bater, fogo de raio ~2,6 m por 8 s: queima capim e folhas, põe fogo nos animais (água apaga) e ilumina em volta. As chamas usam a mesma fórmula em pixels da fogueira e da lareira (32 px por metro, 9 quadros/s, 4 tons), 1–2 por bloco no chão, acendendo da borda para dentro e diminuindo ao apagar, com brasas e fumaça; animais em chamas e o chão depois de explosões grandes também pegam fogo assim |
+| **Lanterna tática** | 2 ferro, 1 vidro, 1 ouro | clique liga/desliga um facho em cone (holofote no shader do mundo) |
+
+- **Mira:** clique direito leva a arma ao centro da tela (alça e massa alinhadas), aproxima a imagem e reduz a dispersão; na sniper aparece a luneta (retículo, resto da tela preto). Sem mirar, a mira da tela abre conforme a dispersão (andar, pular e rajadas aumentam).
+- **Coice:** cada tiro levanta a mira e a desvia um pouco para o lado (menos quando mirando).
+- **Pente e recarga:** o pente fica salvo na arma (a barrinha do slot mostra as balas). `R` recarrega com a munição da mochila; com o pente vazio, atirar recarrega sozinho. No criativo a reserva é infinita.
+- **Balas:** tiro instantâneo com traçante; atravessam capim e flores, estilhaçam vidro e soltam lascas do bloco atingido. Clarões de tiro e explosão iluminam o cenário (luz dinâmica).
+- **Lanterna acoplada:** `X` liga um facho em qualquer arma de fogo.
+- **Arremessáveis:** segure o clique direito para ver a trajetória prevista; cada arremesso gasta 1 (pilhas de 16).
+- Na mão, todas aparecem em tamanho real (pistola de 20 cm, fuzil de 90 cm, sniper de 1,25 m com luneta e bipé, escopeta de 1 m, garrafa e granada de verdade).
+
+## Zumbis e vida do jogador — `js/zombies.js`
+
+- **Skin em resolução dobrada** (rosto 16×16, corpo 16×24×8): manchas em placas de ruído suave, órbitas fundas, boca torta escura com sangue escorrendo no queixo, um lado da cabeça ensanguentado, camisa bege com mancha no peito e barra esfarrapada, braços nus com mãos sujas de sangue, calça azul-marinho com rasgo na coxa. Pose torta: tronco curvado, um braço esticado e o outro caído (lado sorteado), cabeça inclinada.
+- **Relevo na skin** (só onde faz sentido): cada pixel da skin tem uma altura (camada de 1 texel). **Para dentro:** olhos e órbitas (em degraus), boca aberta, feridas abertas na cabeça e nos braços, furos rasgados na camisa e os rasgos da calça (coxa direita e joelho esquerdo, com a borda desfiada); **para fora:** a camisa, que fica por cima da pele e da calça (a barra esfarrapada forma um degrau), e o toco da manga. O resto é liso. Iluminado de verdade (normal de cada face + sol/lua + facho da lanterna vindo da câmera), então os afundados fazem sombra. Os trechos lisos viram retângulos grandes (~9 mil vértices por zumbi); a mais de 16 m usa a malha lisa.
+- **Três estilos** (sorteados ao nascer: 45% / 30% / 25%):
+  - **Homem** — pele pálida se decompondo, camisa bege encardida, calça jeans clara.
+  - **Mulher** — cabelo comprido escuro e embaraçado com sangue (caixas de cabelo com relevo nas mechas: topo, franja, laterais até o ombro e comprido nas costas), blusa vinho rasgada com decote, saia escura esfarrapada (barra recortada), pernas nuas com joelhos ralados, sapatilha vermelho-escura, lábios escuros.
+  - **Podre** — crânio aberto com borda de osso e o **cérebro para fora** (caixa com relevo: giros saltados e sulcos fundos), um olho vazado (só um aceso), bochecha rasgada com os dentes à mostra, **costelas expostas** no peito aberto, osso do antebraço com músculo, farrapos verde-musgo, calça marrom toda rasgada, pele cinza-arroxeada.
+- **Cada um ocupa o seu espaço:** colisão entre todos os bichos (círculos com o raio de cada tipo, só quando as alturas se cruzam): quem se sobrepõe é empurrado pela metade cada um, deslizando nas paredes sem entrar nelas; ninguém entra no jogador (o zumbi para a ~0,95 m, porque vem curvado com a cabeça para a frente).
+- **Galeria "Bichos"** (botão no menu principal, `js/bestiary.js`): cada criatura em 3D girando (arraste para girar, roda para aproximar, botão Dia/Noite), com a skin aberta ao lado — zumbi, personagem, ovelha, porco e galinha.
+- **Zumbis** nascem de dia e de noite, a 20–42 blocos, longe de lanternas e fogo (até 8 por vez à noite, 4 de dia e bem mais devagar; às vezes em dupla). Skin pixelada no esqueleto do personagem: pele podre verde-oliva com hematomas e sangue, órbitas escuras com **olhos brancos que brilham** (no escuro só se veem os olhos), boca aberta, camisa encardida e rasgada, calça escura com o joelho rasgado. Andam arrastando com os braços esticados e gemem.
+- Perseguem o jogador até 30 blocos (mais rápidos de perto), pulam degraus e entram na água; batem com os dois braços (3 de dano, empurra).
+- **Vivem de dia também:** o sol não queima. Só fogo de verdade (molotov, explosão) os incendeia; a água apaga.
+- 20 de vida; **tiro na cabeça dá dano dobrado**. Soltam pólvora e às vezes munição.
+- São iluminados por zumbi: luz ambiente + lanternas/fogo da célula + **facho da lanterna tática** + clarões de tiro/explosão.
+- **Vida do jogador** (sobrevivência): 10 corações acima da barra; dano de zumbi, explosão perto, fogo do molotov e queda no vazio; borda vermelha ao apanhar e com pouca vida; regenera 1/2 coração a cada 3 s depois de 7 s sem dano. Ao morrer: tela "Você morreu!" e **Renascer** no ponto onde o mundo abriu (o inventário fica). No criativo não há dano.
+- **Lanterna na chuva:** as gotas e flocos dentro do facho acendem (mesma regra das lanternas e do fogo), fora dele continuam quase invisíveis no escuro.
+
+## Armas absurdas — `js/weapons.js`
+
+Cinco armas (ids 140–144, aba **Armas** na paleta criativa e na fabricação; na bancada no modo sobrevivência). Não têm munição nem durabilidade: segure o clique esquerdo (ou o dedo) para disparar. O jogador não tem vida, então explosões só empurram.
+
+- **Bazuca de foguetes** (6 ferro, 4 carvão, 1 diamante): foguete com rastro de fumaça que abre uma cratera de raio ~3 e arremessa animais. Atire no chão aos seus pés para dar um **rocket jump** de ~15 blocos.
+- **Metralhadora de galinhas** (4 ferro, 8 penas, 2 ouro): 14 galinhas vivas por segundo. Quem é atingido sai voando; cada galinha, ao bater, vira uma galinha de verdade (até 100 animais no mundo).
+- **Gancho de escalada** (3 ferro, 8 fibras, 2 gravetos): prende no bloco e puxa você enquanto o botão está apertado. Chegando lá, você fica pendurado; soltando, voa no embalo (estilingue). Num animal, puxa o animal até você.
+- **Martelo do trovão** (1 bloco de ferro, 2 diamantes, 2 gravetos): raio do céu onde você mira (até 90 m), com explosão pequena, que salta para até 5 animais próximos e os lança para o alto.
+- **Canhão de buraco negro** (4 diamantes, 1 bloco de ouro, 8 carvões): orbe lento que vira um buraco negro por 6 s. Ele cresce, devora blocos, suga animais em espiral (e puxa você; correndo dá para escapar) e termina numa explosão que devolve o que comeu.
+
+Na mão, cada arma é um **modelo 3D em tamanho real** (caixas em metros, `GUN_MODELS` em `weapons.js`): bazuca de ~1,2 m no ombro, metralhadora de ~0,9 m com funil de milho e a galinha no cano, lançador de gancho de ~45 cm com carretel, martelo com cabo de 45 cm e cabeça de 30 cm, canhão de ~95 cm com bobinas e orbe. Em primeira pessoa a mão segura a empunhadura e o disparo dá coice; em terceira pessoa os dois braços apontam a arma para onde a cabeça olha (o martelo vai numa mão só). No chão e no inventário continuam os ícones.
+
+Animais arremessados voam girando e quicam (`stepFlyingMob` em `mobs.js`); quem cai rápido demais (~7 blocos) se espatifa e solta o item, e a água amortece. Explosões quebram portas e móveis altos inteiros, derrubam o conteúdo dos armários e, no modo sobrevivência, ~18% dos blocos caem como item.
 
 ## Personagem — `js/avatar.js`
 

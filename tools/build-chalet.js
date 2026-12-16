@@ -1,5 +1,5 @@
 'use strict';
-/* tools/build-chalet.js — monta o mundo "Chalé na Neve" (terreno com biomas, seed 2026) e grava em worlds/chale-na-neve-v7.json.
+/* tools/build-chalet.js — monta o mundo "Chalé na Neve" (terreno com biomas, seed 2026) e grava em worlds/chale-na-neve-v8.json.
    Chalé escandinavo moderno e pequeno num platô nevado com montanhas atrás (oeste) e o vale à frente (leste):
    fachada de tábuas escuras queimadas, telhado de ardósia em duas águas com beiral, empena leste toda de vidro com porta para o deck,
    chaminé e parede de tijolo cinza com lareira, interior de madeira clara com pé-direito até o telhado, sala com sofá bouclé e tapete,
@@ -194,12 +194,12 @@ const KK = (u, v, y) => ((u + 64) * 128 + (v + 64)) * 64 + (y + 16);
 const wiring = require('./wiring.js').routeCircuits((u, v, y) => BUILT.get(KK(u, v, y)) || 0, CIRCUITS);
 wiring.report.forEach((r) => console.log('  ' + r));
 const world = {
-  id: 'w_chale_neve_v7', name: 'Chalé na Neve', seed: SEED, gen: GV, createdAt: 1767225600000, updatedAt: 1767225600000, v: 2, bundled: true,
+  id: 'w_chale_neve_v8', name: 'Chalé na Neve', seed: SEED, gen: GV, createdAt: 1767225600000, updatedAt: 1767225600000, v: 2, bundled: true,
   player: { x: mx + 6.5, y: FL + 1.01, z: mz + 3.5, yaw: Math.PI / 2, pitch: -0.05, fly: false },
   inv: { v: 3, slots }, sel: 0, creative: true, timeA: 3.3, weatherMode: 0, edits,
   wires: wiring.cells.map(([u, v, y, c]) => [(mx + u) + ',' + (FL + y) + ',' + (mz + v), 'chale:' + c]),
   marks: [{ n: 'Chalé na Neve', x: mx + 6.5, y: FL + 1.01, z: mz + 3.5 }]
 };
-const file = path.join(root, 'worlds', 'chale-na-neve-v7.json');
+const file = path.join(root, 'worlds', 'chale-na-neve-v8.json');
 fs.writeFileSync(file, JSON.stringify(world));
 console.log('edições:', nEd, 'em', edits.length, 'chunks ·', (fs.statSync(file).size / 1024).toFixed(0), 'KB →', path.relative(root, file));

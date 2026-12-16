@@ -12,17 +12,30 @@ updateHotbar();
 /* Adaptação do olho. Na vida real, de dia, dentro de um cômodo o ambiente tem 1–10% da luz da rua, mas a pupila abre e o interior
    parece bem claro (e ao sair, a rua ofusca por um instante). Aqui: lançamos alguns raios para cima e para os lados; quanto mais
    fechado o lugar, mais o ambiente ganha brilho (até +70%), com transição lenta (~1 s). À noite e em céu aberto não muda nada. */
-const ADAPT = { k: 1, target: 1, t: 0 };
+const ADAPT = { k: 1, target: 1, t: 0, dark: 0, darkTarget: 0 };
 const ADAPT_DIRS = (() => { const d = [[0, 1, 0, 2]]; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; d.push([Math.cos(a) * 0.82, 0.57, Math.sin(a) * 0.82, 1]); } for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; d.push([Math.cos(a) * 0.34, 0.94, Math.sin(a) * 0.34, 1]); } return d; })();
-function adaptUpdate(dt, ex, ey, ez, dayK) {
+function adaptUpdate(dt, ex, ey, ez, dayK, handLit) {
   ADAPT.t -= dt;
   if (ADAPT.t <= 0) {
     ADAPT.t = 0.15;
     let open = 0, tot = 0;
     for (const d of ADAPT_DIRS) { tot += d[3]; if (!raycast(ex, ey, ez, d[0], d[1], d[2], 26)) open += d[3]; }
     ADAPT.target = 1 + 0.7 * (1 - open / tot) * Math.max(0, Math.min(1, dayK));
+    // ---- adaptação ao escuro: mede a luz na célula do olho (luz de bloco R, luz do céu G, ambas no volume de luz do chunk)
+    const cx = Math.floor(ex / 16), cz = Math.floor(ez / 16), ch = chunks.get(key(cx, cz));
+    let lum = 0;
+    if (ch && ch.light) {
+      const lx = Math.floor(ex) - cx * 16, lz = Math.floor(ez) - cz * 16, y = Math.max(0, Math.min(H - 1, Math.floor(ey)));
+      const i = ((lz * H + y) * 16 + lx) * 2, bl = ch.light[i] / 255, sk = ch.light[i + 1] / 255;
+      lum = Math.max(bl * 0.95, sk * (0.10 + 0.90 * Math.max(0, Math.min(1, dayK))));   // o céu só conta de dia; à noite ele vale ~10%
+    }
+    if (handLit) lum = Math.max(lum, 0.55);                                              // lanterna de mão acesa
+    ADAPT.darkTarget = Math.max(0, Math.min(1, 1 - lum / (0.32 + 0.20 * Math.max(0, Math.min(1, dayK)))));   // de dia, cômodos só um pouco escuros já são clareados mais
   }
   ADAPT.k += (ADAPT.target - ADAPT.k) * (1 - Math.exp(-dt / 0.9));
+  // escurece devagar para os olhos abrirem (~5 s) e fecha rápido ao ver luz (~0.5 s), como bastonetes/pupila
+  const tau = ADAPT.darkTarget > ADAPT.dark ? 5.0 - 3.8 * Math.max(0, Math.min(1, dayK)) : 0.5;   // de dia, dentro de casa, abre em ~1 s (de noite, ~5 s)
+  ADAPT.dark += (ADAPT.darkTarget - ADAPT.dark) * (1 - Math.exp(-dt / tau));
 }
 
 function frame(now) {
@@ -58,7 +71,7 @@ function frame(now) {
   const pcx = Math.floor(P.x) >> 4, pcz = Math.floor(P.z) >> 4;
   if (currentWorld) schedule(pcx, pcz);
   processResults(4);
-  if (ready) { updateDrops(dt); tickFluids(dt); if (locked) updateMobs(dt); }
+  if (ready) { updateDrops(dt); tickFluids(dt); if (locked) { updateMobs(dt); updateWeapons(dt); } if (locked || HP.dead) updatePlayerHealth(dt); }
 
   if (!ready) {
     if (currentWorld) {
@@ -94,7 +107,8 @@ function frame(now) {
   const W = canvas.clientWidth, Hh = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2) * Q.scale;   // Q.scale = resolucao dinamica / preset
   const cw = Math.max(1, W * dpr | 0), ch2 = Math.max(1, Hh * dpr | 0);
   if (canvas.width !== cw || canvas.height !== ch2) { canvas.width = cw; canvas.height = ch2; }
-  fovCur += ((fovBase + sprintAmt * 7) - fovCur) * Math.min(1, dt * 10);
+  const zoomK = weaponZoom(dt);                                    // mira (clique direito com arma): aproxima (weapons.js)
+  fovCur += ((fovBase + sprintAmt * 7 * (zoomK > 1.01 ? 0 : 1)) / zoomK - fovCur) * Math.min(1, dt * 14);
   // câmera: 0 = primeira pessoa, 1 = terceira por trás, 2 = terceira de frente (P / F5). A mira (lfx..) é sempre o olhar do jogador.
   const camMode = ready ? (OPT.cam || 0) : 0;
   const lcp = Math.cos(P.pitch), lfx = -Math.sin(P.yaw) * lcp, lfy = Math.sin(P.pitch), lfz = -Math.cos(P.yaw) * lcp;
@@ -112,6 +126,7 @@ function frame(now) {
   extractPlanes(VP);
   const bob = Math.sin(bobPhase * 2) * 0.028 * bobAmp * (OPT.bob ? 1 : 0);
   let ex = P.x, ey = P.y + EYE + stepOff + (camMode ? 0 : bob), ez = P.z;
+  const shk = weaponShake(); if (shk) { ex += shk[0]; ey += shk[1]; ez += shk[2]; }   // tremor das explosões (weapons.js)
   if (camMode) {                                                                  // terceira pessoa: recua até 4 blocos, parando antes de parede
     const cd = window.CAM_D || 4, hit = raycast(ex, ey, ez, -fx, -fy, -fz, cd + 0.3), d = hit ? Math.max(0.25, Math.min(cd, hit.t - 0.3)) : cd;
     ex -= fx * d; ey -= fy * d; ez -= fz * d;
@@ -253,19 +268,21 @@ function frame(now) {
   const lightArr = new Float32Array(32);
   const handLit = ready && handLantern(dt);                            // lanterna de mão acesa: luz quente que anda com o jogador
   if (ready) rainDouseFires(dt);                                       // a chuva apaga fogo exposto (interact.js)
-  const lights = handLit ? [{ x: ex - Math.sin(P.yaw) * 0.35, y: ey - 0.35, z: ez - Math.cos(P.yaw) * 0.35, b: 29 }, ...SM2.lightList] : SM2.lightList;
+  const lights = [...weaponLights(), ...(handLit ? [{ x: ex - Math.sin(P.yaw) * 0.35, y: ey - 0.35, z: ez - Math.cos(P.yaw) * 0.35, b: 29 }] : []), ...SM2.lightList];   // clarões de tiro/explosão e fogo de molotov primeiro (weapons.js)
   const lightN = Math.min(8, lights.length);
   for (let i = 0; i < lightN; i++) {
     const L2 = lights[i];
     const led = !!MD.emit[L2.b] && L2.b !== 19 && L2.b !== 29 && L2.b !== 30, fl = led || L2.b === 29 ? 1.05 : (1.15 + 0.16 * Math.sin(gameTime * 9.5 + L2.x * 3 + L2.z * 5));
     lightArr[i * 4] = L2.x - ex; lightArr[i * 4 + 1] = L2.y - ey; lightArr[i * 4 + 2] = L2.z - ez;
-    lightArr[i * 4 + 3] = (L2.b === 30 ? 1.45 : L2.b === 29 ? 1.3 : led ? -0.6 : 1.05) * fl * LAMP_GAIN;   // negativo = luz LED branco-quente
+    lightArr[i * 4 + 3] = L2.w !== undefined ? L2.w : (L2.b === 30 ? 1.45 : L2.b === 29 ? 1.3 : led ? -0.6 : 1.05) * fl * LAMP_GAIN;   // negativo = luz LED branco-quente; w = força pronta (weapons.js)
   }
 
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-  adaptUpdate(dt, ex, ey, ez, 1 - S.night);
+  const spot = weaponSpot(ex, ey, ez);                                // lanterna tática: [x, y, z, força, dx, dy, dz] ou null
+  WSPOT = spot;                                                         // a chuva e a neve no facho brilham (rain.js) e os zumbis ficam iluminados
+  adaptUpdate(dt, ex, ey, ez, 1 - S.night, !!handLit || !!spot);
   gl.useProgram(progWorld);
-  gl.uniform1f(UW.uAdapt, ADAPT.k);
+  gl.uniform1f(UW.uAdapt, ADAPT.k * (1 + 0.8 * ADAPT.dark)); gl.uniform1f(UW.uDark, ADAPT.dark); gl.uniform1f(UW.uDayK, Math.max(0, Math.min(1, 1 - S.night)));
   gl.uniform1f(UW.uSc, 0.125); gl.uniform1f(UW.uBias, 0);
   gl.uniformMatrix4fv(UW.uVP, false, VP); gl.uniformMatrix4fv(UW.uLVP, false, _lastLVP);
   gl.uniform3f(UW.uShOff, ex - shEx, ey - shEy, ez - shEz);
@@ -276,6 +293,7 @@ function frame(now) {
   gl.uniform1f(UW.uShOn, useShadow ? 1 : 0); gl.uniform1f(UW.uShTexel, 1 / SM);
   gl.uniform1f(UW.uTime, gameTime); gl.uniform1f(UW.uSeed, seed); gl.uniform1f(UW.uCold, coldAmt); gl.uniform1f(UW.uWind, windAmt); gl.uniform1f(UW.uWindT, windPhase); gl.uniform1f(UW.uWet, wetAmt);
   gl.uniform4fv(UW.uLights, lightArr); gl.uniform1i(UW.uLightN, lightN);
+  if (spot) { gl.uniform4f(UW.uSpot, spot[0], spot[1], spot[2], spot[3]); gl.uniform3f(UW.uSpotD, spot[4], spot[5], spot[6]); } else gl.uniform4f(UW.uSpot, 0, 0, 0, 0);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.uniform1i(UW.uTex, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.uniform1i(UW.uShadow, 1);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, texN); gl.uniform1i(UW.uNorm, 2);
@@ -321,7 +339,11 @@ function frame(now) {
 
   // itens soltos no chão
   drawDrops(VP, ex, ey, ez, Math.min(1, 0.3 + (S.ambS[0] + S.ambS[1] + S.ambS[2]) * 0.55));
-  drawMobs(VP, ex, ey, ez, [Math.min(1.5, S.ambS[0] * 0.9 + S.LCol[0] * 0.4), Math.min(1.5, S.ambS[1] * 0.9 + S.LCol[1] * 0.4), Math.min(1.5, S.ambS[2] * 0.9 + S.LCol[2] * 0.4)], fogC, fogNear, fogFar, seed);
+  const mobLight = [Math.min(1.5, S.ambS[0] * 0.9 + S.LCol[0] * 0.4), Math.min(1.5, S.ambS[1] * 0.9 + S.LCol[1] * 0.4), Math.min(1.5, S.ambS[2] * 0.9 + S.LCol[2] * 0.4)];
+  drawMobs(VP, ex, ey, ez, mobLight, fogC, fogNear, fogFar, seed);
+  drawZombies(VP, ex, ey, ez, mobLight, spot, S);                         // zumbis com skin pixelada e olhos acesos (zombies.js)
+  drawWeapons(VP, ex, ey, ez, mobLight, fogC, fogNear, fogFar, seed);   // foguetes, galinhas voando, gancho (weapons.js)
+  drawWeaponFlames(VP, ex, ey, ez, fogC, fogNear, fogFar, seed);         // fogo do molotov em pixels, como o da fogueira (weapons.js)
   drawPlayerModel(VP, ex, ey, ez, vmLight(P.x, P.y + 1, P.z, S), dt);   // terceira pessoa: o próprio jogador
 
   // água
@@ -365,6 +387,7 @@ function frame(now) {
       gl.depthMask(true);
     }
     if (!under) drawBolts(VP, ex, ey, ez);                            // raios (rain.js)
+    drawWeaponFx(VP, ex, ey, ez);                                     // fogo, penas, corda e buracos negros (weapons.js)
     if (snowFall > 0.05 && !under) {                                  // nevasca (rain.js)
       if (ready && locked) snowGrow(dt);
       updateSnow(dt, ex, ey, ez);
@@ -417,8 +440,12 @@ function frame(now) {
     breakCool -= dt;
     // animais: segurar/atacar bate no animal sob a mira se ele estiver mais perto que o bloco
     const aimD = (touchMode && touchAim.active) ? aimRay(touchAim.x, touchAim.y) : [lfx, lfy, lfz];
-    const mobHit = held === 0 ? pickMob(P.x, P.y + EYE, P.z, aimD[0], aimD[1], aimD[2], 3.6) : null;
-    if (mobHit && (!target || mobHit.t <= (target.t || 0) + 0.05)) {
+    const wpn = held === 0 && isWeapon(selItem());                  // arma na mão: o botão de quebrar dispara (weapons.js)
+    const mobHit = held === 0 && !wpn ? pickMob(P.x, P.y + EYE, P.z, aimD[0], aimD[1], aimD[2], 3.6) : null;
+    if (wpn) {
+      brk = null; brkEl.style.display = 'none';
+      weaponFire(selItem(), aimD);
+    } else if (mobHit && (!target || mobHit.t <= (target.t || 0) + 0.05)) {
       brk = null; brkEl.style.display = 'none';
       if (attackCool <= 0) {
         attackCool = 0.42; attackMob(mobHit.m, mobDamage(), P.x, P.z);

@@ -74,7 +74,7 @@ function stepMob(m, dt) {
   if (m.moving) { vx = m.dirx * m.spd; vz = m.dirz * m.spd; m.yaw = Math.atan2(m.dirx, m.dirz); }
   vx += m.kx; vz += m.kz;
   const f = Math.pow(0.02, dt); m.kx *= f; m.kz *= f;
-  const flee = m.panic > 0;
+  const flee = m.panic > 0 || m.chase;                         // perseguindo (zumbi): pula de degraus altos e entra na água
   let blocked = false;
   if (Math.abs(vx) > 1e-4 && !mobTryMove(m, vx * dt, 0, flee)) blocked = true;
   if (Math.abs(vz) > 1e-4 && !mobTryMove(m, 0, vz * dt, flee)) blocked = true;
@@ -99,17 +99,86 @@ function stepMob(m, dt) {
   if (m.moving && m.onGround) m.leg += Math.hypot(vx, vz) * dt * 4.5;
 }
 
+// arremessado (explosão, raio, buraco negro): voo balístico girando, quica nas paredes e no chão.
+// Queda rápida demais (> 18 m/s, ~7 blocos) espatifa o animal (solta o item); água amortece. Pousa quando perde o embalo.
+function launchMob(m, vx, vy, vz) { m.fly = true; m.vx = vx; m.vy = vy; m.vz = vz; m.spin = (Math.random() - 0.5) * 28; m.onGround = false; m.panic = 4; }
+function stepFlyingMob(m, dt) {
+  const t = MOB_TYPES[m.type], r = t.hw * 0.8;
+  if (mobWater(m.x, m.y + 0.3, m.z)) { m.fly = false; m.vy = Math.max(m.vy, -2); m.kx = m.vx * 0.2; m.kz = m.vz * 0.2; return; }
+  const hitAt = (x, y, z) => mobSolid(x + r, y, z + r) || mobSolid(x - r, y, z + r) || mobSolid(x + r, y, z - r) || mobSolid(x - r, y, z - r);
+  m.vy = Math.max(m.vy - 22 * dt, -45);
+  const drag = Math.pow(0.75, dt); m.vx *= drag; m.vz *= drag;
+  m.yaw += (m.spin || 0) * dt; m.moving = true; m.leg += dt * 22;                       // gira e esperneia
+  const nx = m.x + m.vx * dt;
+  if (hitAt(nx, m.y + 0.1, m.z) || hitAt(nx, m.y + t.h * 0.9, m.z)) m.vx *= -0.4; else m.x = nx;
+  const nz = m.z + m.vz * dt;
+  if (hitAt(m.x, m.y + 0.1, nz) || hitAt(m.x, m.y + t.h * 0.9, nz)) m.vz *= -0.4; else m.z = nz;
+  const ny = m.y + m.vy * dt;
+  m.onGround = false;
+  if (m.vy <= 0) {
+    for (let gy = Math.floor(m.y - 0.001); gy >= Math.floor(ny - 0.001); gy--) {          // todas as camadas percorridas (não atravessa o chão em alta velocidade)
+      if (!hitAt(m.x, gy + 0.5, m.z)) continue;
+      const impact = -m.vy;
+      m.y = gy + 1;
+      if (impact > 18) { m.fly = false; attackMob(m, 999, m.x, m.z); return; }           // espatifou
+      if (impact > 4) { m.vy = impact * 0.35; m.vx *= 0.7; m.vz *= 0.7; }                 // quica
+      else { m.vy = 0; m.vx *= 0.5; m.vz *= 0.5; m.onGround = true; if (Math.hypot(m.vx, m.vz) < 1.5) { m.fly = false; m.kx = m.kz = 0; m.moving = false; m.timer = 0.5; } }
+      return;
+    }
+  } else if (hitAt(m.x, ny + t.h, m.z)) { m.vy *= -0.3; return; }
+  m.y = ny;
+}
+
 function updateMobs(dt) {
   dt = Math.min(dt, 0.05);
   attackCool -= dt;
   trySpawnMobs(dt);
+  if (typeof trySpawnZombies === 'function') trySpawnZombies(dt);                       // zumbis de dia e de noite (zombies.js)
   for (let i = mobs.length - 1; i >= 0; i--) {
     const m = mobs[i];
     m.age += dt; m.hurtT = Math.max(0, m.hurtT - dt);
     const dx = m.x - P.x, dz = m.z - P.z;
     if (dx * dx + dz * dz > MOB_DESPAWN * MOB_DESPAWN || m.y < -10) { mobs.splice(i, 1); continue; }
     if (getBlock(Math.floor(m.x), Math.floor(m.y), Math.floor(m.z)) === -1) continue;       // chunk descarregado: congela
+    if (m.fly) { stepFlyingMob(m, dt); continue; }                                           // arremessado por uma arma (weapons.js)
+    if (m.type === 'zombie' && typeof stepZombie === 'function') stepZombie(m, dt);        // persegue e ataca (zombies.js)
     stepMob(m, dt);
+  }
+  separateMobs();
+}
+
+/* ---------- cada um ocupa o seu espaço: empurra os que se sobrepõem (bicho com bicho e bicho com o jogador) ----------
+   Círculos no plano XZ com o raio de cada tipo; só se as alturas se cruzam. A correção é dividida pela metade entre os dois
+   (o jogador não é empurrado: o bicho sai inteiro) e só anda se o lugar novo estiver livre, então ninguém entra na parede. */
+const PLAYER_R = 0.3;
+function mobFree(m, x, z) {
+  const t = MOB_TYPES[m.type], r = t.hw * 0.8;
+  for (const [px, pz] of [[x + r, z + r], [x - r, z + r], [x + r, z - r], [x - r, z - r]]) if (mobSolid(px, m.y + 0.05, pz) || mobSolid(px, m.y + t.h * 0.8, pz)) return false;
+  return true;
+}
+function mobNudge(m, dx, dz) {
+  if (mobFree(m, m.x + dx, m.z + dz)) { m.x += dx; m.z += dz; return; }
+  if (mobFree(m, m.x + dx, m.z)) m.x += dx; else if (mobFree(m, m.x, m.z + dz)) m.z += dz;   // desliza na parede
+}
+function separateMobs() {
+  for (let it = 0; it < 2; it++) {
+    for (let i = 0; i < mobs.length; i++) {
+      const a = mobs[i], ta = MOB_TYPES[a.type];
+      for (let j = i + 1; j < mobs.length; j++) {
+        const b = mobs[j], tb = MOB_TYPES[b.type];
+        if (a.y > b.y + tb.h || b.y > a.y + ta.h) continue;
+        let dx = b.x - a.x, dz = b.z - a.z; const min = ta.hw + tb.hw, d2 = dx * dx + dz * dz;
+        if (d2 >= min * min) continue;
+        let d = Math.sqrt(d2); if (d < 1e-4) { const ang = Math.random() * 6.283; dx = Math.cos(ang); dz = Math.sin(ang); d = 1; } else { dx /= d; dz /= d; }
+        const push = (min - Math.min(d, min)) / 2;
+        mobNudge(a, -dx * push, -dz * push); mobNudge(b, dx * push, dz * push);
+      }
+      if (a.y > P.y + 1.8 || P.y > a.y + ta.h) continue;                              // jogador: o bicho sai do lugar dele
+      let dx = a.x - P.x, dz = a.z - P.z; const min = ta.hw + PLAYER_R + (ta.skin ? 0.35 : 0), d = Math.hypot(dx, dz);   // humanoide curvado: a cabeça vem para a frente, não entra na câmera
+      if (d >= min) continue;
+      if (d < 1e-4) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }
+      mobNudge(a, dx * (min - d), dz * (min - d));
+    }
   }
 }
 
@@ -170,6 +239,7 @@ function attackMob(m, dmg, fromX, fromZ) {
   if (m.hp <= 0) {
     const d = MOB_TYPES[m.type].drop, n = d[1] + Math.floor(Math.random() * (d[2] - d[1] + 1));
     spawnDrop(d[0], n, m.x, m.y + 0.5, m.z);
+    if (m.type === 'zombie' && Math.random() < 0.35) spawnDrop(153 + Math.floor(Math.random() * 4), 2 + Math.floor(Math.random() * 4), m.x, m.y + 0.8, m.z);   // às vezes munição
     puff(180, 0.35, 0.6, 0.8);
     const i = mobs.indexOf(m); if (i >= 0) mobs.splice(i, 1);
     return true;
@@ -180,7 +250,7 @@ function attackMob(m, dmg, fromX, fromZ) {
 /* ---------- renderização: todas as caixas num único buffer ---------- */
 const QUAD = [0, 1, 2, 0, 2, 3];
 const BOX_FACES = [[0.8, [1, 5, 7, 3]], [0.8, [0, 2, 6, 4]], [1.0, [2, 3, 7, 6]], [0.55, [0, 4, 5, 1]], [0.7, [4, 6, 7, 5]], [0.7, [0, 1, 3, 2]]];
-const MOB_VERTS_PER_PART = 36, MOB_MAXV = 24 * 14 * MOB_VERTS_PER_PART;
+const MOB_VERTS_PER_PART = 36, MOB_MAXV = 120 * 14 * MOB_VERTS_PER_PART;
 const mobBuf = new Float32Array(MOB_MAXV * 6), corner = new Float32Array(24);
 // escreve os vértices do animal em `out` a partir de `n`; posições relativas ao olho (ex, ey, ez)
 function mobVerts(m, out, n, ex, ey, ez) {
@@ -233,7 +303,7 @@ function drawMobs(VP, ex, ey, ez, light, fogC, fogNear, fogFar, seed) {
   if (!mobs.length) return;
   if (!progMob) initMobGL();
   let n = 0;
-  for (const m of mobs) { if (n + MOB_VERTS_PER_PART * MOB_TYPES[m.type].parts.length * 6 > mobBuf.length) break; n = mobVerts(m, mobBuf, n, ex, ey, ez); }
+  for (const m of mobs) { if (MOB_TYPES[m.type].skin) continue; if (n + MOB_VERTS_PER_PART * MOB_TYPES[m.type].parts.length * 6 > mobBuf.length) break; n = mobVerts(m, mobBuf, n, ex, ey, ez); }
   if (!n) return;
   gl.useProgram(progMob);
   gl.uniformMatrix4fv(UM.uVP, false, VP);

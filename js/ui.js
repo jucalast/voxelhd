@@ -76,6 +76,14 @@ function itemInfo(id, dur) {
     out.push(['Velocidade ' + TOOL_SPEED[t.t] + '×', 'good']);
     const md = maxDur(id), cur = dur === undefined ? md : dur;
     out.push(['Durabilidade ' + cur + ' / ' + md, cur / md < 0.2 ? 'warn' : 'good']);
+  } else if (GUNS[id]) {
+    const g = GUNS[id], cur = dur === undefined ? g.mag : dur;
+    out.push(['Arma de fogo ' + (g.auto ? 'automática' : 'semiautomática'), 'sub']);
+    out.push(['Pente ' + cur + ' / ' + g.mag + ' · ' + NAMES[g.ammo], cur ? 'good' : 'warn']);
+    out.push(['Dano ' + g.dmg + (g.pellets > 1 ? ' × ' + g.pellets + ' bagos' : '') + ' · alcance ' + g.range + ' m', 'dim']);
+    out.push(['Clique direito mira' + (g.scope ? ' (luneta ' + g.zoom + '×)' : '') + ' · R recarrega · X lanterna', 'dim']);
+  } else if (THROWN[id] || id === FLASHLIGHT || WEAPONS[id]) {
+    out.push([THROWN[id] ? 'Arremessável · clique direito mostra a trajetória' : id === FLASHLIGHT ? 'Clique liga/desliga o facho' : 'Arma · segure o clique esquerdo', 'sub']);
   } else if (id === 106) {
     out.push(['Acende fogueiras e fornalhas', 'sub']);
   } else if (id < 100 || MD.blk[id] || MD.item[id]) {
@@ -181,13 +189,15 @@ const LEG_GROUP = {};
   g('Minerais', [20, 21, 22, 23, 37, 38, 39, 101, 102, 103, 104]);
   g('Ferramentas', [106, 132, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 123, 124, 125, 126, 127, 128, 129, 130]);
   g('Itens', [107, 108, 109, 120, 121, 122, 131]);
+  g('Armas', [145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 140, 141, 142, 143, 144]);
 }
 const palGroup = (id) => ITEM_CAT[id] || LEG_GROUP[id] || 'Construção';          // o resto (tijolos, vidro, lã, lajes, escadas...) = Construção
-const PAL_CATS = ['Natureza', 'Vegetação', 'Madeira', 'Minerais', 'Construção', 'Ferramentas', 'Itens'];
-const CATS = { all: 'Todos', tools: 'Ferramentas', build: 'Construção', smelt: 'Fundição', deco: 'Decoração', fin: 'Acabamentos', furn: 'Móveis' };
+const PAL_CATS = ['Natureza', 'Vegetação', 'Madeira', 'Minerais', 'Construção', 'Ferramentas', 'Armas', 'Itens'];
+const CATS = { all: 'Todos', tools: 'Ferramentas', weapons: 'Armas', build: 'Construção', smelt: 'Fundição', deco: 'Decoração', fin: 'Acabamentos', furn: 'Móveis' };
 function recCat(r) {
   const id = r.out[0];
   if (TOOL[id]) return 'tools';
+  if (WEAPONS[id] || GUNS[id] || THROWN[id] || (id >= 151 && id <= 156)) return 'weapons';
   if (r.st === 19) return 'smelt';
   if (RAW_CATS.includes(ITEM_CAT[id])) return 'build';
   if (ITEM_CAT[id]) return ITEM_CAT[id] === 'Pisos' || ITEM_CAT[id] === 'Paredes' ? 'fin' : 'furn';

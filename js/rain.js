@@ -40,15 +40,19 @@ function rainLightAt(x, y, z) {                                     // luz de bl
   return ch.light[(((iz & 15) * H + iy) * 16 + (ix & 15)) * 2] / 255;
 }
 const _lit = [0, 0, 0];
+let WSPOT = null;                                                   // facho da lanterna tática neste quadro (main.js): [x, y, z relativos ao olho, força, dx, dy, dz]
 // cor/brilho de uma gota (ou floco) em (x,y,z) vista do olho; back = quanto a contraluz pesa (gota: forte; floco de neve: fraco)
 function dropLight(x, y, z, ex, ey, ez, S, back) {
   let vx = x - ex, vy = y - ey, vz = z - ez; const l = Math.hypot(vx, vy, vz) || 1; vx /= l; vy /= l; vz /= l;
   const cosL = vx * S.L[0] + vy * S.L[1] + vz * S.L[2];             // 1 = a lua/sol está bem atrás da gota
   const ph = 0.12 + back * Math.pow(Math.max(0, cosL), 6) + 0.18 * Math.pow(Math.max(0, -cosL), 2);
   const bl = rainLightAt(x, y, z), lamp = bl * bl * 2.4;              // lanternas: brilho quente que cai rápido com a distância
-  _lit[0] = S.LCol[0] * ph * 0.55 + S.ambS[0] * 0.3 + lamp * 1.0;
-  _lit[1] = S.LCol[1] * ph * 0.55 + S.ambS[1] * 0.3 + lamp * 0.72;
-  _lit[2] = S.LCol[2] * ph * 0.55 + S.ambS[2] * 0.3 + lamp * 0.42;
+  let sp = 0;                                                        // lanterna tática: a gota dentro do cone acende (luz vinda de trás do olho: brilho de frente, mais fraco que contraluz)
+  if (WSPOT) { const rx = x - ex - WSPOT[0], ry = y - ey - WSPOT[1], rz = z - ez - WSPOT[2], d = Math.hypot(rx, ry, rz) || 1, c = (rx * WSPOT[4] + ry * WSPOT[5] + rz * WSPOT[6]) / d;
+    if (c > 0.78) { const s1 = Math.min(1, (c - 0.9) / 0.075), s2 = Math.min(1, (c - 0.78) / 0.12); sp = WSPOT[3] * (Math.max(0, s1) * Math.max(0, s1) + 0.28 * s2 * s2) / (1 + 0.02 * d * d) * (0.55 + 0.6 * back / 2.6); } }
+  _lit[0] = S.LCol[0] * ph * 0.55 + S.ambS[0] * 0.3 + lamp * 1.0 + sp;
+  _lit[1] = S.LCol[1] * ph * 0.55 + S.ambS[1] * 0.3 + lamp * 0.72 + sp * 0.96;
+  _lit[2] = S.LCol[2] * ph * 0.55 + S.ambS[2] * 0.3 + lamp * 0.42 + sp * 0.88;
   return 0.3 * _lit[0] + 0.55 * _lit[1] + 0.15 * _lit[2];
 }
 function rainRespawn(d, ex, ey, ez, first) {

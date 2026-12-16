@@ -30,11 +30,17 @@ function drawViewModel(dt, aspect, light) {
   const id = typeof selItem === 'function' ? (selItem() || 0) : 0;
   if (id !== VM.lastId) { VM.lastId = id; VM.equip = 0; }                     // troca de item: abaixa e sobe
   VM.equip = Math.min(1, VM.equip + dt * 5);
-  VM.sw = (held === 0 || held === 2) ? VM.sw + dt * 10 : 0;                    // segurando o botão: movimento de bater/colocar
+  const gun = typeof isWeapon === 'function' && isWeapon(id), kick = gun && typeof WPN !== 'undefined' ? WPN.kick : 0;   // arma: sem golpe, com coice
+  VM.sw = (held === 0 || held === 2) && !gun ? VM.sw + dt * 10 : 0;                    // segurando o botão: movimento de bater/colocar
   const sw = VM.sw > 0 ? Math.abs(Math.sin(VM.sw)) : 0;
   const ba = OPT.bob ? bobAmp : 0, bx = Math.cos(bobPhase) * 0.012 * ba, by = -Math.abs(Math.sin(bobPhase)) * 0.016 * ba;
   const eq = (1 - VM.equip) * (1 - VM.equip);
-  const hand = m4.chain(m4.t(0.30 + bx, -0.25 + by - eq * 0.35 - sw * 0.05, -0.55 - sw * 0.10), m4.ry(0.42 - sw * 0.35), m4.rx(0.62 - sw * 0.7));
+  const gm = gun && typeof GUN_MODELS !== 'undefined' ? GUN_MODELS[id] : null;   // arma em tamanho real: a mão vai na empunhadura do modelo
+  const ads = gm ? WPN.adsT : 0, rl = gm && WPN.reload > 0 ? Math.sin(Math.PI * (1 - WPN.reload / WPN.reloadMax)) : 0;   // mirando: arma vai ao centro; recarregando: abaixa e gira
+  if (gm && gm.scope && ads > 0.85) { gl.activeTexture(gl.TEXTURE0); return; }   // luneta na cara: só o retículo (weapons.js)
+  const ah = gm && gm.ads ? gm.ads : gm ? [gm.hold[0] * 0.4, gm.hold[1] * 0.8, gm.hold[2]] : null, lerp = (i) => gm.hold[i] + (ah[i] - gm.hold[i]) * ads, bk = 1 - ads * 0.85;
+  const hp = gm ? [lerp(0) + bx * bk, lerp(1) + by * bk - eq * 0.5 - rl * 0.12, lerp(2) + kick * (0.12 - ads * 0.06)] : [0.30 + bx, -0.25 + by - eq * 0.35 - sw * 0.05, -0.55 - sw * 0.10];
+  const hand = m4.chain(m4.t(hp[0] + (gm ? 0.02 : 0), hp[1] - (gm ? 0.02 : 0), hp[2] + (gm ? 0.04 : 0)), m4.ry(0.42 - sw * 0.35), m4.rx(0.62 - sw * 0.7 + (gm ? 0 : kick * 0.45)));
   perspective(70 * Math.PI / 180, aspect, 0.01, 10, VM.P);
 
   gl.clear(gl.DEPTH_BUFFER_BIT);                                               // sempre na frente do mundo
@@ -47,6 +53,10 @@ function drawViewModel(dt, aspect, light) {
   gl.uniformMatrix4fv(UMN.uVP, false, m4.mul(VM.P, m4.chain(hand, m4.t(0, 0, 0.28), m4.rx(Math.PI / 2), m4.s(0.45))));
   gl.bindVertexArray(AVS.parts.armR.vao); gl.drawArrays(gl.TRIANGLES, 0, AVS.parts.armR.n);
   // item na mão
+  if (gm) {                                                                    // modelo 3D da arma: cano quase reto para a mira, coice levanta a boca
+    drawWeaponMesh(id, m4.mul(VM.P, m4.chain(m4.t(hp[0], hp[1], hp[2]), m4.ry(0.03 * (1 - ads)), m4.rx(kick * (0.22 - ads * 0.12) - rl * 0.5), m4.rz((gm.tilt || 0) * (1 - ads) + rl * 0.6))));
+    gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null); return;
+  }
   const m = id > 0 ? itemMesh(id) : null;
   if (m) {
     const flat = m.atlas === 1;
