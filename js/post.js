@@ -79,7 +79,7 @@ vec3 cine(vec3 c){
   c *= mix(vec3(1.02, 1.0, 0.96), vec3(1.0), uCold);                              // balanço de branco quente (some no frio)
   c = aces(c * 1.05);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = max(mix(vec3(l), c, mix(1.02, 0.86, uCold)), 0.0);                          // cor viva
+  c = max(mix(vec3(l), c, mix(0.86, 0.76, uCold)), 0.0);                          // cor levemente dessaturada
   c *= mix(vec3(1.04, 0.99, 0.94), vec3(1.0), smoothstep(0.0, 0.45, l)) * mix(1.0, 0.97, uCold);   // sombras marrons (tingidas, sem levantar o preto)
   c = max(c - 0.004, 0.0) / 0.996;                                                // pé da curva: pretos de verdade, sem véu cinza
   c *= mix(vec3(1.0), vec3(1.02, 1.0, 0.96), smoothstep(0.35, 1.0, l));            // realces cor de creme

@@ -404,6 +404,7 @@ const POMX = [];
   const MT = modernTextures();
   if (TILE_FN.length !== MD.LAY0) throw new Error('camadas antigas: ' + TILE_FN.length);
   Object.assign(MT, natureTextures());
+  Object.assign(MT, urbanTextures());
   MT.tronco_h = { fn: (x, y) => TILE_FN[5](y, x), nstr: NSTR[5], pom: 0.03 };      // tronco/coluna deitados: mesma textura girada 90°
   MT.coluna_h = { fn: (x, y) => TILE_FN[39](y, x), nstr: NSTR[39], pom: 0.03 };
   if (MT.tabuas_lisa) { TILE_FN[8] = MT.tabuas_lisa.fn; NSTR[8] = MT.tabuas_lisa.nstr; }   // bloco de tábuas básico: madeira lisa

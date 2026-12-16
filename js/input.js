@@ -99,6 +99,18 @@ function spawnSpark(x, y, z, n) {
     });
   }
 }
+// objetos de vários blocos (models.js, prop): a peça quebrada guarda sua posição no conjunto, então a âncora e as demais peças são achadas por deslocamento
+function removeProp(x, y, z, po) {
+  const ax = x - po.dx, ay = y - po.dy, az = z - po.dz;
+  for (const p of po.d.pieces[po.k]) { const cx = ax + p.dx, cy = ay + p.dy, cz = az + p.dz; if (getBlock(cx, cy, cz) === p.id) { if (cx !== x || cy !== y || cz !== z) spawnDebris(cx, cy, cz, p.id, 3); setBlock(cx, cy, cz, 0); } }
+}
+// coloca um objeto de vários blocos: a âncora vai na célula mirada e o resto se estende (girado para o jogador); precisa de todas as células livres
+function placeProp(d, x, y, z) {
+  const k = d.rot ? facingK(null) : 0, list = d.pieces[k];
+  for (const p of list) { const cx = x + p.dx, cy = y + p.dy, cz = z + p.dz; if (cy < 0 || cy >= H || !freeCell(cx, cy, cz) || hitsPlayer(cx, cy, cz)) { toast('Sem espaço: o objeto ocupa ' + d.size[0] + '×' + d.size[2] + ' de base e ' + d.size[1] + ' de altura'); return false; } }
+  for (const p of list) setBlock(x + p.dx, y + p.dy, z + p.dz, p.id);
+  sndPlace(d.ids[0]); return true;
+}
 function mineBlock(x, y, z) {
   const b = getBlock(x, y, z); if (b <= 0 || b === 10) return;
   const tool = selTool(), toolId = selItem();
@@ -107,6 +119,7 @@ function mineBlock(x, y, z) {
   setBlock(x, y, z, 0); sndBreak(b); spawnDebris(x, y, z, b, 16);
   const pr = MD.pair[b];                                                           // porta, geladeira, guarda-roupa...: somem inteiros (1 item)
   if (pr && MD.pair[getBlock(x, y + pr.dy, z)]) setBlock(x, y + pr.dy, z, 0);
+  const po = MD.propOf[b]; if (po) removeProp(x, y, z, po);                       // carro, poste, ônibus...: todas as peças do objeto somem juntas (1 item)
   if (!creative) {
     const d = dropOf(b, tool);
     if (d) spawnDrop(d[0], d[1], x + 0.5, y + 0.5, z + 0.5);   // o item cai no chão e é coletado ao chegar perto
@@ -128,7 +141,8 @@ function placeModel(d) {
   if (!freeCell(x, y, z) || hitsPlayer(x, y, z)) return;
   let wn = null;
   if (d.wall) { const nx = x - target.x, nz = z - target.z; if (nx || nz) wn = [nx, nz]; }
-  if (d.door) {
+  if (d.prop) { if (!placeProp(d, x, y, z)) return; }
+  else if (d.door) {
     if (!placeDoorModel(d, x, y, z)) { toast('Sem espaço: a porta ocupa ' + d.cols + ' de largura × ' + d.rows + ' de altura'); return; }
   } else {
     const k = d.rot ? facingK(wn) : 0;

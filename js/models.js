@@ -23,7 +23,12 @@ function makeModels() {
     'tijolo_r', 'azulejo', 'rg00', 'rg10', 'rg20', 'rg01', 'rg11', 'rg21', 'rg02', 'rg12', 'rg22', 'forro_t', 'piso_t', 'viga_t', 'conc_pol', 'conc_esc', 'tijolo_g', 'tec_grafite', 'manta', 'almof_p', 'rug_l', 'forro_l', 'marm_n', 'pedra_p', 'nog_v', 'mad_lisa', 'aco_esc',
     'tronco_h', 'coluna_h',
     'barro', 'argila_v', 'lama', 'terra_b', 'areia_v', 'arenito_v', 'calcario', 'granito', 'diorito', 'andesito', 'basalto', 'obsidiana', 'gelo', 'feno', 'musgo', 'bet_cs', 'bet_an', 'bet_tb', 'bet_fl', 'pin_cs', 'pin_an', 'pin_tb', 'pin_fl', 'aca_cs', 'aca_an', 'aca_tb', 'aca_fl', 'cer_cs', 'cer_an', 'cer_tb', 'cer_fl', 'cav_cs', 'cav_an', 'cav_tb', 'cav_fl', 'tulipa_v', 'tulipa_r', 'margarida', 'lavanda', 'centaurea', 'orquidea', 'moita', 'cogu_v', 'cogu_m', 'grama_s', 'lentilha', 'vitoria', 'taboa', 'barba', 'tronco_coq', 'folha_coq', 'tec_listra', 'tec_turq', 'tec_padrao', 'juta', 'toalha', 'arenito_e', 'pastilha_aqua',                                   // tronco/coluna deitados (veios na horizontal)
-    'led', 'ledg', 'ambar', 'lant', 'shade', 'tv_on', 'cook_on'             // emissivas (sempre as últimas)
+    'asfalto_rach', 'calcada_q', 'reboco_caido', 'mofo', 'entulho', 'tapume', 'conc_sujo', 'conc_musgo', 'gesso_sujo', 'tijolo_sujo', 'tinta_verm_v', 'tinta_amar_v', 'tinta_azul_v', 'queimado', 'azulejo_sujo', 'piso_ruina', 'taco_velho',   // cidade abandonada: CUBOS (camada < 256)
+    'led', 'ledg', 'ambar', 'lant', 'shade', 'tv_on', 'cook_on',            // emissivas (grupo contíguo: o shader testa o intervalo led..cook_on)
+    // texturas SÓ de modelos (a camada de modelo tem 16 bits; a de cubo tem 8, por isso os cubos ficam antes): cidade abandonada (textures-urban.js)
+    'ferrugem', 'car_verm', 'car_azul', 'car_branco', 'car_amarelo', 'car_verde', 'car_queimado', 'pneu', 'vidro_trinc', 'lanterna', 'metal_poste', 'lixeira_verde', 'madeira_podre',
+    'placa_pare', 'placa_rua', 'placa_perigo', 'placa_vende', 'zebrada', 'cone', 'tela_arame', 'outdoor_rasgado', 'graf_a', 'graf_b', 'graf_x', 'cartaz', 'rachadura', 'umidade', 'teia', 'oleo',
+    'hera_v'                                                              // hera das trepadeiras (folhinhas em camadas)
   ];
   const LAY0 = 51, L = {};
   TEXN.forEach((n, i) => { L[n] = LAY0 + i; });
@@ -760,7 +765,7 @@ function makeModels() {
   // tapete de juta (cada bloco é um pedaço; emenda sem borda)
   reg('tapete_juta', 'Tapete de juta', 'Decoração', [bx(0, 0, 0, 100, 1.6, 100, 'juta')], { hard: 0.5 });
   /* ====== CASA DE PRAIA 3 (detalhes das referências): ids novos no FIM ====== */
-  reg('trepadeira', 'Trepadeira (hera na parede)', 'Decoração', [bx(0, 0, 0, 100, 100, 2.5, { all: 'leaf', nc: true }), bx(8, -38, 0, 34, 0, 3, { all: 'leaf', nc: true }), bx(58, -55, 0, 84, 0, 3, { all: 'leaf', nc: true })], { rot: true, wall: true, tool: 'axe', hard: 0.1 });
+  reg('trepadeira', 'Trepadeira (hera na parede)', 'Decoração', [bx(0, 0, 0, 100, 100, 2.5, { all: 'hera_v', nc: true }), bx(8, -38, 0, 34, 0, 3, { all: 'hera_v', nc: true }), bx(58, -55, 0, 84, 0, 3, { all: 'hera_v', nc: true })], { rot: true, wall: true, tool: 'axe', hard: 0.1 });
   reg('prat_nicho', 'Prateleira de nicho com livros e vaso', 'Decoração', [bx(0, 0, 0, 100, 6, 42, 'carv'), bx(6, 6, 6, 14, 38, 34, 'tec_azul'), bx(15, 6, 6, 22, 33, 34, 'veludo_v'), bx(23, 6, 6, 31, 40, 34, 'laca_areia'),
     bx(32, 6, 6, 38, 31, 34, 'g_terra'), bx(39, 6, 9, 48, 35, 31, 'tec_branco'), bx(64, 6, 12, 86, 26, 34, 'g_terra'), bx(58, 26, 8, 92, 62, 38, { all: 'leaf' })], { rot: true, wall: true, tool: 'axe', hard: 0.4 });
   reg('canecas', 'Canecas e livros', 'Decoração', [bx(10, 0, 20, 34, 22, 44, 'laca_b'), bx(34, 6, 28, 40, 16, 36, 'laca_b'), bx(55, 0, 52, 79, 22, 76, 'laca_b'), bx(79, 6, 60, 85, 16, 68, 'laca_b'),
@@ -797,6 +802,235 @@ function makeModels() {
   reg('trelica', 'Treliça de madeira', 'Decoração', [bx(0, 0, 44, 8, 100, 56, 'carv'), bx(92, 0, 44, 100, 100, 56, 'carv'), bx(0, 92, 44, 100, 100, 56, 'carv'), bx(0, 0, 44, 100, 8, 56, 'carv'),
     bx(46, 0, 45, 54, 100, 55, 'carv'), bx(0, 46, 45, 100, 54, 55, 'carv'), bx(0, 22, 46, 100, 28, 54, 'carv'), bx(0, 70, 46, 100, 76, 54, 'carv'), bx(22, 0, 46, 28, 100, 54, 'carv'), bx(70, 0, 46, 76, 100, 54, 'carv')], { rot: true, tool: 'axe', hard: 0.6 });
   reg('painel_ripas', 'Painel de ripas horizontais', 'Decoração', [0, 1, 2, 3].map((i) => bx(2, 8 + i * 22, 0, 98, 26 + i * 22, 6, 'carv')), { rot: true, wall: true, tool: 'axe', hard: 0.5 });
-  const CATS = ['Pisos', 'Paredes', 'Cozinha', 'Sala', 'Quarto', 'Banheiro', 'Luz', 'Energia', 'Portas', 'Decoração'];
-  return { cond, lampLike, powerSrc, switchOn, switchOff, wire, wireOn, TEXN, LAY0, L, emL: [L.led, L.cook_on], box, blk, nm, canon, emit, hard, tool, pair, toggle, item, items, cubes, trans, byKey, usage, alt, doorOf, station, pillar, stairInv, plants, plantK, snowL, snowK, floaty, rawNeed, CATS, MODEL0: 200, MODEL1: fresh, U };
+  /* ====== CIDADE ABANDONADA: objetos urbanos de VÁRIOS BLOCOS (carros, ônibus, postes, semáforo...), adesivos e revestimentos. ids novos no FIM ======
+     prop(): descreve o objeto inteiro em centímetros (x leste, y cima, z sul; a frente é +z; a célula 0,0,0 é a âncora onde se clica) e o corta
+     em peças de 1 bloco (uma por célula ocupada, em cada uma das 4 rotações). Um clique coloca todas as peças; quebrar qualquer uma remove o conjunto
+     e solta 1 item. Cada peça é um modelo comum (caixas), então a colisão, a mira e o desenho funcionam célula a célula. */
+  const propOf = {};                                              // id de peça -> { d, k, dx, dy, dz }
+  function prop(key, name, cat, bl, o) {
+    o = o || {};
+    const rots = o.rot === false ? 1 : 4, perK = [];
+    for (let k = 0; k < rots; k++) {
+      const cells = new Map();
+      for (const b0 of bl) {
+        const b = rot(b0, k), [x0, y0, z0, x1, y1, z1] = b.b;
+        for (let ci = Math.floor(x0 / U); ci * U < x1; ci++) for (let cj = Math.floor(y0 / U); cj * U < y1; cj++) for (let cl = Math.floor(z0 / U); cl * U < z1; cl++) {
+          const a = [Math.max(x0, ci * U) - ci * U, Math.max(y0, cj * U) - cj * U, Math.max(z0, cl * U) - cl * U, Math.min(x1, ci * U + U) - ci * U, Math.min(y1, cj * U + U) - cj * U, Math.min(z1, cl * U + U) - cl * U];
+          if (a[3] <= a[0] || a[4] <= a[1] || a[5] <= a[2]) continue;
+          const whole = x0 >= ci * U && x1 <= ci * U + U && y0 >= cj * U && y1 <= cj * U + U && z0 >= cl * U && z1 <= cl * U + U;   // caixa inteira numa célula: mantém a arte "fit"
+          const ck = ci + ',' + cj + ',' + cl; if (!cells.has(ck)) cells.set(ck, { dx: ci, dy: cj, dz: cl, boxes: [] });
+          cells.get(ck).boxes.push({ b: a, l: b.l, fit: whole ? b.fit : 0, k, nc: b.nc });
+        }
+      }
+      const list = [...cells.values()].sort((p, q) => (p.dx === 0 && p.dy === 0 && p.dz === 0 ? -1 : q.dx === 0 && q.dy === 0 && q.dz === 0 ? 1 : p.dy - q.dy || p.dz - q.dz || p.dx - q.dx));
+      if (!list.length || list[0].dx || list[0].dy || list[0].dz) throw new Error('objeto sem peça na âncora: ' + key);
+      perK.push(list);
+    }
+    const base = alloc(key, rots), ids = [], pieces = [];
+    const d = { key, name, cat, ids, rot: rots > 1, wall: false, tall: false, door: false, prop: true, pieces, size: [0, 0, 0] };
+    for (let k = 0; k < rots; k++) {
+      const list = perK[k], arr = [];
+      list.forEach((c, i) => {
+        const id = i === 0 ? base + k : alloc(key + '@' + k + ':' + i, 1);
+        box[id] = c.boxes; nm[id] = name; canon[id] = base; hard[id] = pk(o.hard, 2.0); tool[id] = o.tool || 'pick';
+        propOf[id] = { d, k, dx: c.dx, dy: c.dy, dz: c.dz }; arr.push({ dx: c.dx, dy: c.dy, dz: c.dz, id });
+        if (k === 0) { d.size[0] = Math.max(d.size[0], c.dx + 1); d.size[1] = Math.max(d.size[1], c.dy + 1); d.size[2] = Math.max(d.size[2], c.dz + 1); }
+      });
+      ids.push(base + k); pieces.push(arr);
+    }
+    item[base] = d; items.push({ id: base, name, cat }); byKey[key] = d;
+    return d;
+  }
+
+  /* ---- veículos: frente em +z, comprimento no eixo z, largura 200 (2 blocos) ---- */
+  function veiculo(o) {
+    const P = o.paint, L = [], add = (...a) => L.push(bx(...a)), sym = (...a) => { add(...a); add(200 - a[3], a[1], a[2], 200 - a[0], a[4], a[5], a[6]); };
+    const G = o.queimado ? null : 'vidro_trinc', WR = o.murcho ? 24 : 32, kind = o.kind || 'sedan';
+    const wheelZ = kind === 'van' ? [112, 392] : [112, 392];
+    // chassi, escapamento e para-choques
+    add(20, 18, 30, 180, 32, 470, 'preto'); add(150, 18, 2, 162, 28, 32, 'ferrugem');
+    add(14, 24, 8, 186, 44, 22, 'ferrugem'); add(14, 24, 478, 186, 44, 492, 'ferrugem');
+    add(76, 30, 6, 124, 40, 8, 'g_branco'); add(76, 34, 492, 124, 44, 494, 'g_branco');
+    // rodas (cilindro aproximado por duas caixas cruzadas) ou blocos de concreto no lugar delas
+    for (const zc of wheelZ) {
+      if (o.semRodas) { sym(18, 0, zc - 12, 42, 18, zc + 12, 'tijolo_g'); sym(14, 20, zc - 16, 18, 44, zc + 16, 'ferrugem'); continue; }
+      sym(10, 0, zc - WR * 0.75, 34, WR * 2, zc + WR * 0.75, 'pneu'); sym(10, WR * 0.25, zc - WR, 34, WR * 1.75, zc + WR, 'pneu'); sym(8, WR * 0.6, zc - WR * 0.4, 10, WR * 1.4, zc + WR * 0.4, 'ferrugem');
+    }
+    const wells = (za, zb, y0, y1, xa, xb) => { for (const [a, b] of [[za, wheelZ[0] - 32], [wheelZ[0] + 32, wheelZ[1] - 32], [wheelZ[1] + 32, zb]]) sym(xa, y0, a, xb, y1, b, P); };
+    if (kind === 'sedan') {
+      wells(22, 478, 32, 62, 12, 28); sym(12, 62, 22, 28, 78, 478, P);
+      add(28, 32, 336, 172, 78, 478, P); add(28, 32, 22, 172, 78, 150, P);
+      add(24, 78, 26, 176, 83, 146, P);
+      if (o.capo) { add(24, 78, 334, 176, 130, 340, P); add(50, 78, 376, 150, 104, 450, 'ferrugem'); add(60, 104, 390, 140, 114, 430, 'preto'); add(32, 78, 340, 168, 80, 472, 'preto'); }
+      else add(24, 78, 340, 176, 83, 476, P);
+      sym(26, 78, 140, 40, 120, 172, P); sym(26, 78, 232, 36, 120, 246, P); sym(26, 78, 300, 38, 120, 314, P);       // colunas C, B e A
+      add(26, 120, 140, 174, 128, 316, { all: P, b: 'tec_cinza' });                                                  // teto
+      for (let i = 0; i < 4; i++) { if (G) { add(30, 84 + 11 * i, 335 - 6 * i, 170, 95 + 11 * i, 340 - 6 * i, G); add(30, 84 + 11 * i, 146 + 6 * i, 170, 95 + 11 * i, 152 + 6 * i, G); } else { sym(30, 84 + 11 * i, 335 - 6 * i, 40, 95 + 11 * i, 340 - 6 * i, P); } }
+      if (G) { sym(26, 90, 176, 28, 120, 230, G); sym(26, 90, 248, 28, 120, 298, G); }
+      add(28, 32, 150, 172, 36, 336, o.queimado ? 'car_queimado' : 'tec_grafite');                                  // assoalho do habitáculo
+      const S = o.queimado ? 'car_queimado' : 'tec_cinza';
+      sym(40, 36, 256, 92, 56, 298, S); sym(40, 56, 246, 92, 96, 258, S); sym(56, 96, 248, 76, 108, 256, S);        // bancos da frente
+      add(36, 36, 172, 164, 52, 214, S); add(36, 52, 160, 164, 92, 172, S);                                          // banco de trás
+      add(28, 60, 318, 172, 84, 336, 'preto'); add(48, 78, 298, 88, 82, 302, 'preto'); add(64, 66, 300, 72, 78, 318, 'preto');   // painel e volante
+      sym(10.5, 34, 168, 12, 78, 170, 'preto'); sym(10.5, 34, 238, 12, 78, 240, 'preto'); sym(10.5, 34, 334, 12, 78, 336, 'preto');
+      sym(10.5, 68, 252, 12, 72, 268, 'ferrugem'); sym(10.5, 68, 182, 12, 72, 198, 'ferrugem'); sym(4, 96, 290, 14, 106, 302, 'preto');
+      if (o.taxi) { add(78, 128, 222, 122, 140, 252, 'g_branco'); add(78, 128, 222, 122, 132, 252, 'preto'); }
+    } else if (kind === 'van') {
+      wells(22, 478, 32, 62, 12, 28); sym(12, 62, 22, 28, 90, 478, P);
+      add(28, 32, 22, 172, 176, 268, P); add(28, 32, 268, 172, 100, 400, P); add(20, 32, 400, 180, 96, 478, P);          // carga, cabine e capô
+      add(12, 90, 22, 188, 176, 268, P);                                                                              // laterais altas da carga
+      add(12, 162, 268, 188, 174, 400, P); sym(12, 100, 268, 24, 162, 284, P); sym(12, 100, 384, 24, 162, 400, P); sym(12, 100, 330, 24, 162, 342, P);
+      add(24, 100, 284, 176, 162, 384, 'preto');                                                                       // cabine escura por dentro
+      if (G) { sym(10, 104, 286, 12, 156, 328, G); sym(10, 104, 344, 12, 156, 382, G); add(30, 104, 398, 170, 156, 402, G); add(50, 104, 20, 150, 156, 22, G); }
+      add(98, 40, 20, 102, 176, 22, 'preto'); sym(10.5, 34, 266, 12, 178, 268, 'preto'); sym(14, 70, 18, 30, 110, 22, 'lanterna');
+      if (o.amb) { sym(10.5, 104, 24, 12, 124, 400, 'car_verm'); add(70, 176, 140, 130, 186, 170, 'car_verm'); add(70, 186, 146, 130, 190, 164, 'lanterna'); }   // ambulância: faixa vermelha e giroflex
+      else { for (const z of [40, 130, 220]) add(16, 176, z, 184, 181, z + 5, 'ferrugem'); sym(16, 176, 40, 20, 181, 225, 'ferrugem'); }   // bagageiro
+    } else if (kind === 'picape') {
+      wells(22, 478, 32, 62, 12, 28); sym(12, 62, 22, 28, 100, 210, P); sym(12, 62, 210, 28, 96, 478, P);
+      add(28, 32, 336, 172, 92, 478, P); add(28, 32, 210, 172, 96, 336, P);
+      add(16, 52, 22, 184, 60, 210, 'ferrugem');                                                                      // caçamba
+      add(26, 52, 196, 174, 108, 210, P); sym(12, 52, 22, 26, 100, 210, P);
+      add(14, 50, -34, 186, 56, 24, P); add(14, 56, 22, 186, 100, 28, 'ferrugem');                                     // tampa traseira aberta
+      sym(12, 96, 210, 26, 150, 228, P); sym(12, 96, 322, 26, 150, 346, P); add(20, 150, 206, 180, 158, 350, { all: P, b: 'tec_cinza' });
+      add(26, 96, 228, 174, 150, 322, 'preto'); sym(40, 96, 240, 92, 112, 266, o.queimado ? 'car_queimado' : 'tec_cinza');
+      if (G) { add(24, 100, 344, 176, 148, 348, G); add(40, 100, 206, 160, 146, 210, G); sym(10, 100, 232, 12, 146, 320, G); }
+      add(40, 60, 60, 100, 92, 110, 'madeira_podre'); add(112, 60, 120, 160, 78, 180, 'entulho'); add(28, 60, 140, 66, 78, 176, 'pneu');
+      sym(10.5, 34, 336, 12, 96, 338, 'preto');
+    }
+    // frente: grade, faróis, lanternas e retrovisores
+    add(70, 44, 477, 130, 64, 480, 'preto'); if (!o.queimado) { sym(18, 54, 476, 56, 70, 480, 'cromo'); sym(16, 60, 18, 50, 72, 23, 'lanterna'); }
+    return L;
+  }
+  const PAINTS = [['verm', 'vermelho', 'car_verm'], ['azul', 'azul', 'car_azul'], ['branco', 'branco', 'car_branco'], ['amarelo', 'amarelo', 'car_amarelo'], ['verde', 'verde', 'car_verde']];
+  for (const [k, n, t] of PAINTS) prop('carro_' + k, 'Carro abandonado ' + n, 'Cidade', veiculo({ paint: t, murcho: k !== 'azul' }), { hard: 4 });
+  prop('carro_queimado', 'Carro queimado', 'Cidade', veiculo({ paint: 'car_queimado', queimado: true, murcho: true }), { hard: 4 });
+  prop('carro_sem_rodas', 'Carro depenado (sem rodas)', 'Cidade', veiculo({ paint: 'car_azul', semRodas: true }), { hard: 4 });
+  prop('carro_capo_aberto', 'Carro de capô aberto', 'Cidade', veiculo({ paint: 'car_branco', capo: true, murcho: true }), { hard: 4 });
+  prop('taxi_abandonado', 'Táxi abandonado', 'Cidade', veiculo({ paint: 'car_amarelo', taxi: true, murcho: true }), { hard: 4 });
+  prop('van_branca', 'Van abandonada', 'Cidade', veiculo({ paint: 'car_branco', kind: 'van', murcho: true }), { hard: 4 });
+  prop('ambulancia', 'Ambulância abandonada', 'Cidade', veiculo({ paint: 'car_branco', kind: 'van', amb: true, murcho: true }), { hard: 4 });
+  prop('van_azul', 'Van azul abandonada', 'Cidade', veiculo({ paint: 'car_azul', kind: 'van' }), { hard: 4 });
+  prop('picape_abandonada', 'Picape abandonada', 'Cidade', veiculo({ paint: 'car_verde', kind: 'picape', murcho: true }), { hard: 4 });
+
+  // ônibus: 11 blocos de comprimento, 3 de largura (250 cm), 4 de altura
+  prop('onibus', 'Ônibus largado', 'Cidade', (() => {
+    const P = 'car_amarelo', G = 'vidro_trinc', L = [], add = (...a) => L.push(bx(...a)), sym = (x0, y0, z0, x1, y1, z1, m) => { add(x0, y0, z0, x1, y1, z1, m); add(250 - x1, y0, z0, 250 - x0, y1, z1, m); };
+    const wz = [260, 940];
+    add(30, 20, 40, 220, 44, 1060, 'preto');
+    for (const zc of wz) { sym(8, 0, zc - 40, 40, 104, zc + 40, 'pneu'); sym(8, 12, zc - 52, 40, 92, zc + 52, 'pneu'); sym(6, 34, zc - 24, 8, 70, zc + 24, 'ferrugem'); }
+    for (const [a, b] of [[20, wz[0] - 52], [wz[0] + 52, wz[1] - 52], [wz[1] + 52, 1080]]) sym(10, 44, a, 26, 100, b, a === wz[1] + 52 ? 'car_amarelo' : P);
+    sym(10, 100, 20, 26, 112, 1080, P);
+    for (let z = 20; z < 1080; z += 100) { sym(10, 112, z, 26, 212, z + 12, P); sym(10, 118, z + 12, 12, 206, Math.min(1080, z + 100), G); }
+    add(26, 44, 30, 224, 54, 1070, 'tec_grafite'); add(10, 212, 20, 240, 224, 1080, { all: P, b: 'tec_cinza' }); add(100, 224, 300, 150, 236, 420, 'metal_poste');
+    add(10, 44, 1060, 240, 112, 1084, P); add(30, 112, 1076, 220, 212, 1080, G); add(60, 214, 1072, 190, 224, 1084, 'preto');
+    add(10, 44, 10, 240, 112, 24, P); sym(10, 112, 12, 26, 212, 24, P); add(30, 120, 12, 220, 206, 14, G);
+    sym(20, 50, 1082, 52, 80, 1086, 'cromo'); add(90, 50, 1082, 160, 90, 1086, 'preto'); sym(20, 56, 8, 44, 84, 12, 'lanterna');
+    for (let z = 90; z < 860; z += 95) { sym(30, 54, z, 100, 74, z + 44, 'tec_azul'); sym(30, 74, z, 100, 118, z + 8, 'tec_azul'); }
+    add(236, 112, 1000, 240, 212, 1058, G); add(26, 54, 1000, 80, 62, 1060, 'ferrugem');
+    return L;
+  })(), { hard: 5 });
+
+  // caminhão militar: 8 blocos de comprimento, 4 de altura
+  prop('caminhao_militar', 'Caminhão militar abandonado', 'Cidade', (() => {
+    const V = 'car_verde', G = 'vidro_trinc', L = [], add = (...a) => L.push(bx(...a)), sym = (x0, y0, z0, x1, y1, z1, m) => { add(x0, y0, z0, x1, y1, z1, m); add(240 - x1, y0, z0, 240 - x0, y1, z1, m); };
+    for (const zc of [150, 290, 650]) { sym(6, 0, zc - 36, 44, 96, zc + 36, 'pneu'); sym(6, 12, zc - 48, 44, 84, zc + 48, 'pneu'); sym(4, 30, zc - 20, 6, 66, zc + 20, 'ferrugem'); }
+    add(40, 56, 30, 200, 100, 780, 'preto'); add(12, 100, 30, 228, 110, 550, V);
+    sym(12, 110, 30, 24, 170, 550, V); add(24, 110, 540, 216, 170, 552, V); add(24, 106, 30, 216, 112, 42, V);
+    for (const z of [70, 210, 350, 490]) sym(12, 170, z, 22, 262, z + 6, 'metal_poste');
+    add(12, 256, 70, 228, 264, 496, 'metal_poste'); sym(10, 170, 200, 14, 258, 360, 'car_verde'); add(30, 262, 70, 200, 266, 200, 'car_verde');
+    add(40, 110, 80, 110, 160, 160, 'madeira_podre'); add(120, 110, 200, 190, 150, 270, 'madeira_podre'); add(60, 110, 300, 100, 130, 360, 'ferrugem');
+    add(12, 100, 560, 228, 170, 740, V); add(20, 100, 740, 220, 170, 798, V);
+    sym(12, 170, 560, 26, 250, 580, V); sym(12, 170, 716, 26, 250, 740, V); sym(12, 170, 644, 24, 250, 656, V); add(16, 250, 560, 224, 262, 740, { all: V, b: 'tec_grafite' });
+    add(26, 170, 580, 214, 250, 716, 'preto'); add(40, 110, 600, 100, 130, 660, 'tec_cinza'); add(40, 130, 596, 100, 190, 606, 'tec_cinza');
+    sym(10, 176, 582, 12, 246, 640, G); sym(10, 176, 660, 12, 246, 714, G); add(30, 176, 736, 210, 246, 740, G);
+    add(10, 100, 794, 230, 130, 806, 'ferrugem'); add(50, 120, 798, 190, 160, 802, 'preto'); sym(20, 126, 796, 50, 142, 802, 'cromo');
+    return L;
+  })(), { hard: 5 });
+
+  /* ---- mobiliário urbano ---- */
+  const A1 = (...a) => bx(...a);
+  prop('poste_luz', 'Poste de iluminação', 'Cidade', [A1(34, 0, 34, 66, 40, 66, 'concreto_ap'), A1(44, 40, 44, 56, 520, 56, 'metal_poste'), A1(46, 500, 56, 54, 512, 170, 'metal_poste'),
+    A1(36, 486, 120, 64, 500, 176, 'metal_poste'), A1(40, 482, 126, 60, 486, 170, 'vidro_trinc'), A1(49, 440, 168, 51, 486, 170, 'preto')], { hard: 3 });
+  prop('poste_luz_caido', 'Poste de iluminação caído', 'Cidade', [A1(30, 0, 30, 70, 30, 70, 'concreto_ap'), A1(44, 30, 44, 56, 84, 56, 'metal_poste'),
+    A1(44, 0, 100, 56, 12, 620, 'metal_poste'), A1(46, 12, 560, 54, 24, 640, 'metal_poste'), A1(36, 0, 640, 64, 14, 690, 'metal_poste'), A1(48, 12, 80, 52, 14, 100, 'preto')], { hard: 3 });
+  prop('poste_energia', 'Poste de madeira com fiação', 'Cidade', [A1(40, 0, 40, 60, 700, 60, 'madeira_podre'), A1(0, 640, 44, 100, 652, 56, 'madeira_podre'), A1(8, 652, 46, 14, 668, 54, 'ceram'),
+    A1(86, 652, 46, 92, 668, 54, 'ceram'), A1(60, 540, 34, 92, 610, 66, 'metal_poste'), A1(10, 540, 49, 12, 652, 51, 'preto'), A1(88, 590, 49, 90, 652, 51, 'preto'), A1(40, 600, 40, 42, 640, 42, 'preto')], { hard: 3, tool: 'axe' });
+  prop('semaforo', 'Semáforo apagado', 'Cidade', [A1(34, 0, 34, 66, 30, 66, 'concreto_ap'), A1(44, 30, 44, 56, 500, 56, 'metal_poste'), A1(46, 490, 56, 54, 502, 230, 'metal_poste'),
+    A1(42, 420, 182, 58, 490, 214, 'preto'), A1(58, 466, 190, 60, 484, 206, 'lanterna'), A1(40, 466, 190, 42, 484, 206, 'lanterna'), A1(58, 444, 190, 60, 460, 206, 'car_amarelo'),
+    A1(40, 444, 190, 42, 460, 206, 'car_amarelo'), A1(58, 424, 190, 60, 440, 206, 'car_verde'), A1(40, 424, 190, 42, 440, 206, 'car_verde')], { hard: 3 });
+  prop('placa_pare', 'Placa PARE torta', 'Cidade', [A1(46, 0, 46, 54, 260, 54, 'metal_poste'), A1(18, 200, 54, 82, 264, 56, { all: 'metal_poste', s: 'placa_pare', fit: 's' })], { hard: 2 });
+  prop('placa_rua', 'Placa de rua enferrujada', 'Cidade', [A1(46, 0, 46, 54, 260, 54, 'metal_poste'), A1(6, 220, 54, 94, 262, 56, { all: 'metal_poste', s: 'placa_rua', fit: 's' })], { hard: 2 });
+  prop('placa_vende', 'Placa VENDE-SE caída', 'Cidade', [A1(6, 0, 46, 14, 110, 54, 'madeira_podre'), A1(86, 0, 46, 94, 110, 54, 'madeira_podre'), A1(0, 60, 54, 100, 120, 58, { all: 'madeira_podre', s: 'placa_vende', fit: 's' })], { hard: 1, tool: 'axe' });
+  prop('placa_perigo', 'Placa de aviso RISCO', 'Cidade', [A1(46, 0, 46, 54, 120, 54, 'metal_poste'), A1(20, 70, 54, 80, 130, 56, { all: 'metal_poste', s: 'placa_perigo', fit: 's' })], { hard: 2 });
+  prop('hidrante', 'Hidrante enferrujado', 'Cidade', [A1(34, 0, 34, 66, 10, 66, 'ferrugem'), A1(38, 10, 38, 62, 64, 62, 'car_verm'), A1(34, 64, 34, 66, 76, 66, 'car_verm'), A1(26, 38, 44, 38, 52, 56, 'ferrugem'),
+    A1(62, 38, 44, 74, 52, 56, 'ferrugem'), A1(46, 76, 46, 54, 82, 54, 'ferrugem')], { hard: 3 });
+  prop('lixeira_rua', 'Lixeira de rua transbordando', 'Cidade', [A1(24, 0, 24, 76, 70, 76, 'lixeira_verde'), A1(22, 70, 22, 78, 76, 78, 'ferrugem'), A1(30, 76, 30, 70, 90, 70, 'tec_cinza'), A1(56, 76, 44, 82, 98, 60, 'preto')], { hard: 1.5 });
+  prop('lixeira_tombada', 'Lixeira tombada', 'Cidade', [A1(14, 0, 20, 86, 50, 70, 'lixeira_verde'), A1(8, 0, 22, 14, 50, 68, 'ferrugem'), A1(70, 0, 66, 96, 30, 96, 'tec_cinza'), A1(30, 0, 70, 52, 18, 92, 'preto')], { hard: 1.5 });
+  prop('cacamba', 'Caçamba de entulho', 'Cidade', [A1(0, 10, 10, 200, 100, 90, 'lixeira_verde'), A1(0, 100, 10, 100, 105, 90, 'ferrugem'), A1(104, 100, 14, 196, 124, 86, 'entulho'), A1(10, 100, 20, 80, 120, 70, 'tec_cinza'),
+    A1(10, 0, 16, 24, 10, 30, 'preto'), A1(176, 0, 16, 190, 10, 30, 'preto'), A1(10, 0, 70, 24, 10, 84, 'preto'), A1(176, 0, 70, 190, 10, 84, 'preto')], { hard: 3, rot: true });
+  prop('cone', 'Cone de trânsito', 'Cidade', [A1(30, 0, 30, 70, 6, 70, 'preto'), A1(34, 6, 34, 66, 24, 66, 'cone'), A1(40, 24, 40, 60, 40, 60, 'cone'), A1(44, 40, 44, 56, 64, 56, 'cone')], { hard: 0.3, tool: 'axe' });
+  prop('barreira_concreto', 'Barreira de concreto', 'Cidade', [A1(0, 0, 20, 200, 20, 80, 'concreto_ap'), A1(0, 20, 26, 200, 50, 74, 'concreto_ap'), A1(0, 50, 34, 200, 80, 66, 'concreto_ap'), A1(150, 64, 40, 154, 100, 44, 'ferrugem')], { hard: 4 });
+  prop('cavalete_fita', 'Cavalete com fita de isolamento', 'Cidade', [A1(8, 0, 40, 20, 90, 52, 'madeira_podre'), A1(180, 0, 40, 192, 90, 52, 'madeira_podre'), A1(0, 66, 36, 200, 90, 56, 'zebrada'), A1(0, 40, 36, 200, 56, 56, 'madeira_podre'),
+    A1(60, 56, 30, 70, 110, 34, 'zebrada')], { hard: 1, tool: 'axe' });
+  prop('orelhao', 'Orelhão', 'Cidade', [A1(40, 0, 40, 60, 80, 60, 'metal_poste'), A1(18, 80, 18, 82, 140, 82, 'car_azul'), A1(26, 140, 26, 74, 160, 74, 'car_azul'), A1(30, 100, 82, 70, 126, 84, 'vidro_trinc'), A1(34, 126, 80, 66, 130, 82, 'preto')], { hard: 3 });
+  prop('abrigo_onibus', 'Abrigo de ônibus quebrado', 'Cidade', [A1(0, 20, 0, 300, 224, 6, 'vidro_trinc'), A1(0, 220, 0, 300, 232, 120, 'metal_poste'), A1(0, 20, 0, 6, 224, 100, 'vidro_trinc'), A1(0, 0, 0, 10, 232, 10, 'metal_poste'),
+    A1(290, 0, 0, 300, 232, 10, 'metal_poste'), A1(290, 0, 90, 300, 232, 100, 'metal_poste'), A1(40, 36, 20, 260, 46, 56, 'madeira_podre'), A1(50, 0, 24, 60, 36, 52, 'metal_poste'), A1(240, 0, 24, 250, 36, 52, 'metal_poste'),
+    A1(120, 120, 0, 180, 190, 8, 'outdoor_rasgado')], { hard: 3 });
+  prop('alambrado', 'Alambrado', 'Cidade', [A1(0, 0, 46, 6, 200, 54, 'metal_poste'), A1(0, 192, 48, 100, 200, 52, 'metal_poste'), A1(0, 0, 48, 100, 6, 52, 'metal_poste'), A1(6, 6, 49, 100, 192, 51, 'tela_arame')], { hard: 2 });
+  prop('alambrado_rasgado', 'Alambrado rasgado', 'Cidade', [A1(0, 0, 46, 6, 200, 54, 'metal_poste'), A1(0, 192, 48, 100, 200, 52, 'metal_poste'), A1(6, 80, 49, 100, 192, 51, 'tela_arame'), A1(6, 6, 49, 40, 30, 51, 'tela_arame'), A1(60, 0, 40, 100, 4, 60, 'tela_arame')], { hard: 2 });
+  prop('cerca_quebrada', 'Cerca de madeira quebrada', 'Cidade', [A1(0, 0, 44, 10, 92, 56, 'madeira_podre'), A1(90, 0, 44, 100, 70, 56, 'madeira_podre'), A1(10, 20, 48, 100, 34, 52, 'madeira_podre'), A1(10, 56, 48, 52, 70, 52, 'madeira_podre'),
+    A1(60, 0, 30, 96, 12, 60, 'madeira_podre')], { hard: 1, tool: 'axe' });
+  prop('pneus_pilha', 'Pilha de pneus', 'Cidade', [A1(10, 0, 22, 90, 22, 78, 'pneu'), A1(22, 0, 10, 78, 22, 90, 'pneu'), A1(14, 22, 24, 86, 44, 76, 'pneu'), A1(24, 22, 14, 76, 44, 86, 'pneu'), A1(26, 44, 28, 74, 62, 72, 'pneu'), A1(30, 44, 24, 70, 62, 76, 'pneu')], { hard: 1.5, tool: 'axe' });
+  prop('sacos_lixo', 'Sacos de lixo rasgados', 'Cidade', [A1(8, 0, 12, 46, 30, 50, 'preto'), A1(14, 30, 18, 40, 38, 44, 'preto'), A1(50, 0, 18, 92, 26, 62, 'tec_grafite'), A1(60, 26, 28, 82, 34, 50, 'tec_grafite'), A1(20, 0, 56, 56, 22, 92, 'preto'), A1(70, 0, 66, 94, 10, 92, 'tec_cinza')], { hard: 0.5, tool: 'axe' });
+  prop('entulho_pilha', 'Pilha de entulho', 'Cidade', [A1(6, 0, 6, 94, 18, 94, 'entulho'), A1(20, 18, 20, 80, 34, 80, 'entulho'), A1(36, 34, 34, 64, 44, 62, 'entulho'), A1(60, 30, 20, 64, 62, 24, 'ferrugem'), A1(24, 18, 70, 28, 52, 74, 'ferrugem')], { hard: 1.5 });
+  prop('colchao_velho', 'Colchão velho manchado', 'Cidade', [A1(8, 0, 8, 92, 18, 192, 'tec_bege'), A1(20, 18, 30, 70, 19, 90, 'umidade'), A1(8, 0, 8, 92, 4, 192, 'tec_cinza')], { hard: 0.5, tool: 'axe' });
+  prop('carrinho_mercado', 'Carrinho de supermercado', 'Cidade', [A1(18, 26, 14, 82, 56, 86, 'tela_arame'), A1(18, 26, 14, 22, 56, 18, 'metal_poste'), A1(78, 26, 14, 82, 56, 18, 'metal_poste'), A1(18, 26, 82, 22, 56, 86, 'metal_poste'),
+    A1(78, 26, 82, 82, 56, 86, 'metal_poste'), A1(16, 56, 8, 84, 60, 14, 'metal_poste'), A1(20, 0, 16, 28, 10, 24, 'preto'), A1(72, 0, 16, 80, 10, 24, 'preto'), A1(20, 0, 76, 28, 10, 84, 'preto'), A1(72, 0, 76, 80, 10, 84, 'preto'),
+    A1(24, 10, 20, 76, 26, 80, 'ferrugem')], { hard: 1, rot: true });
+  prop('outdoor', 'Outdoor rasgado', 'Cidade', [A1(30, 0, 46, 42, 640, 58, 'metal_poste'), A1(258, 0, 46, 270, 640, 58, 'metal_poste'), A1(0, 420, 58, 300, 640, 66, 'outdoor_rasgado'), A1(0, 636, 56, 300, 646, 70, 'metal_poste'),
+    A1(0, 414, 56, 300, 424, 70, 'metal_poste'), A1(0, 400, 58, 300, 410, 110, 'metal_poste'), A1(0, 410, 104, 300, 450, 108, 'metal_poste')], { hard: 4 });
+  prop('tabuas_janela', 'Tábuas pregadas na janela', 'Cidade', [A1(0, 14, 0, 100, 30, 4, 'tapume'), A1(0, 44, 1, 100, 60, 5, 'tapume'), A1(0, 74, 0, 100, 90, 4, 'tapume')], { hard: 0.6, tool: 'axe' });
+
+  /* ---- adesivos de parede e de chão (uma célula) ---- */
+  const decal = (key, name, tex, o) => reg(key, name, 'Cidade', [bx(0, 0, 0, 100, 100, 1, { all: tex, fit: 's', nc: true })], Object.assign({ rot: true, wall: true, tool: 'pick', hard: 0.2 }, o));
+  decal('graf_fuja', 'Pichação "FUJA"', 'graf_a'); decal('graf_sos', 'Pichação "SOS"', 'graf_b'); decal('graf_x', 'Marca X vermelha', 'graf_x');
+  decal('cartaz_procura', 'Cartaz de procura-se rasgado', 'cartaz'); decal('rachadura_parede', 'Rachadura na parede', 'rachadura'); decal('umidade_parede', 'Mancha de infiltração', 'umidade'); decal('teia_canto', 'Teia de aranha', 'teia');
+  reg('oleo_chao', 'Mancha de óleo no chão', 'Cidade', [bx(0, 0, 0, 100, 1, 100, { all: 'oleo', fit: 't', nc: true })], { rot: true, tool: 'pick', hard: 0.2 });
+  /* ---- revestimentos de cubo da cidade ---- */
+  cube('asfalto_rach', 'Asfalto rachado', 'Cidade', 'asfalto_rach', { hard: 2.5 });
+  cube('calcada_q', 'Calçada quebrada', 'Cidade', 'calcada_q', { hard: 2 });
+  cube('reboco_caido', 'Parede com reboco caído', 'Cidade', 'reboco_caido', { hard: 1.8 });
+  cube('mofo', 'Parede mofada', 'Cidade', 'mofo', { hard: 1.6 });
+  cube('entulho', 'Bloco de entulho', 'Cidade', 'entulho', { hard: 1.8 });
+  cube('tapume', 'Tapume de compensado', 'Cidade', 'tapume', { hard: 1.2, tool: 'axe' });
+  cube('conc_sujo', 'Concreto sujo e manchado', 'Cidade', 'conc_sujo', { hard: 2 });
+  cube('conc_musgo', 'Concreto com algas e musgo', 'Cidade', 'conc_musgo', { hard: 2 });
+  cube('gesso_sujo', 'Reboco manchado de umidade', 'Cidade', 'gesso_sujo', { hard: 1.6 });
+  cube('tijolo_sujo', 'Tijolo encardido de fuligem', 'Cidade', 'tijolo_sujo', { hard: 2 });
+  cube('tinta_verm_v', 'Parede vermelha desbotada', 'Cidade', 'tinta_verm_v', { hard: 1.6 });
+  cube('tinta_amar_v', 'Parede amarela desbotada', 'Cidade', 'tinta_amar_v', { hard: 1.6 });
+  cube('tinta_azul_v', 'Parede azul desbotada', 'Cidade', 'tinta_azul_v', { hard: 1.6 });
+  cube('queimado', 'Parede queimada (fuligem)', 'Cidade', 'queimado', { hard: 1.8 });
+  cube('azulejo_sujo', 'Azulejo sujo e quebrado', 'Cidade', 'azulejo_sujo', { hard: 1.6 });
+  cube('piso_ruina', 'Piso de pedra com musgo', 'Cidade', 'piso_ruina', { hard: 2 });
+  cube('taco_velho', 'Assoalho velho e empoeirado', 'Cidade', 'taco_velho', { hard: 1.4, tool: 'axe' });
+  // hera caindo do teto em cortinas de fios de comprimentos diferentes (sem colisão: atravessa-se como cortina)
+  reg('hera_teto', 'Hera pendurada do teto', 'Decoração', [[16, 24, 14, 0], [30, -34, 62, 1], [50, 4, 34, 0], [62, -46, 80, 1], [80, 40, 20, 0], [84, -12, 56, 1]].map(([x, y, z, f]) =>
+    f ? bx(x - 15, y, z - 2, x + 15, 100, z + 2, { all: 'hera_v', nc: true }) : bx(x - 2, y, z - 15, x + 2, 100, z + 15, { all: 'hera_v', nc: true })), { rot: true, tool: 'axe', hard: 0.1 });
+  // ESCADA DE INCÊNDIO de ferro enferrujado (fachadas dos prédios antigos): plataforma de grade com guarda-corpo do lado de fora
+  // (z = 0 encosta na parede, z = 100 é a rua) e lances diagonais que sobem 1 bloco por bloco, para +x (a) ou para -x (b)
+  const FE = 'ferrugem', FRAIL = (x0, x1) => [bx(x0, 92, 92, x1, 98, 98, FE), bx(x0, 48, 93, x1, 52, 97, FE)];
+  reg('sacada_ferro', 'Plataforma de escada de incêndio', 'Cidade', [bx(0, 0, 0, 100, 5, 100, { all: FE, nc: false }), ...FRAIL(0, 100),
+    ...[2, 48, 94].map((x) => bx(x, 5, 92, x + 5, 92, 98, FE)), bx(1, 5, 0, 5, 98, 100, { all: FE, nc: true }), bx(95, 5, 0, 99, 98, 100, { all: FE, nc: true })], { rot: true, wall: true, tool: 'pick', hard: 1 });
+  const fireStair = (up) => [0, 1, 2, 3].map((i) => { const x = up ? i * 25 : 75 - i * 25; return bx(x, i * 25 + 19, 30, x + 25, i * 25 + 25, 88, FE); })
+    .concat([0, 1, 2, 3].map((i) => { const x = up ? i * 25 : 75 - i * 25; return bx(x, i * 25 + 60, 92, x + 25, i * 25 + 66, 98, { all: FE, nc: true }); }));
+  reg('escada_ferro_a', 'Lance de escada de incêndio (sobe para a direita)', 'Cidade', fireStair(true), { rot: true, wall: true, tool: 'pick', hard: 1 });
+  reg('escada_ferro_b', 'Lance de escada de incêndio (sobe para a esquerda)', 'Cidade', fireStair(false), { rot: true, wall: true, tool: 'pick', hard: 1 });
+  // arame farpado em espiral (concertina): anéis de arame ao longo de x, sobre barreiras e muros
+  reg('arame_farpado', 'Arame farpado (concertina)', 'Cidade', Array.from({ length: 24 }, (_, i) => {
+    const a = i / 24 * Math.PI * 6, x = i * 100 / 24, y = 40 + Math.sin(a) * 32, z = 50 + Math.cos(a) * 32;
+    return bx(x, y - 2.5, z - 2.5, x + 6, y + 2.5, z + 2.5, { all: 'metal_poste', nc: true });
+  }), { rot: true, tool: 'pick', hard: 0.4 });
+  const CATS = ['Pisos', 'Paredes', 'Cozinha', 'Sala', 'Quarto', 'Banheiro', 'Luz', 'Energia', 'Portas', 'Decoração', 'Cidade'];
+  return { cond, lampLike, powerSrc, switchOn, switchOff, wire, wireOn, TEXN, LAY0, L, emL: [L.led, L.cook_on], box, blk, nm, canon, emit, hard, tool, pair, toggle, item, items, cubes, trans, byKey, usage, alt, doorOf, station, pillar, stairInv, plants, plantK, snowL, snowK, floaty, rawNeed, CATS, propOf, MODEL0: 200, MODEL1: fresh, U };
 }

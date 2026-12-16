@@ -11,7 +11,7 @@ uniform float uCold;
 vec3 grade(vec3 c){
   c = aces(c * 1.02);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = max(mix(vec3(l), c, mix(1.10, 0.80, uCold)), 0.0);                         // cores vivas
+  c = max(mix(vec3(l), c, mix(0.90, 0.72, uCold)), 0.0);                         // cores um pouco dessaturadas (clima de mundo abandonado)
   vec3 tint = mix(vec3(1.03, 1.0, 0.95), vec3(1.01, 1.0, 0.98), smoothstep(0.12, 0.78, l));
   c *= mix(tint, vec3(0.88, 0.95, 1.06), uCold * 0.55);
   c.g -= max(c.g - max(c.r, c.b), 0.0) * 0.26;

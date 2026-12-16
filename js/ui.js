@@ -91,6 +91,7 @@ function itemInfo(id, dur) {
     if (MD.item[id] && MD.item[id].wall) out.push(['Fixa na parede clicada', 'dim']);
     if (MD.item[id] && MD.item[id].door) out.push(['Ocupa ' + MD.item[id].cols + ' de largura × ' + MD.item[id].rows + ' de altura · clique abre', 'dim']);
     else if (MD.item[id] && MD.item[id].tall) out.push(['Ocupa 2 blocos de altura', 'dim']);
+    else if (MD.item[id] && MD.item[id].prop && MD.item[id].pieces[0].length > 1) { const z = MD.item[id].size; out.push(['Ocupa ' + z[0] + '×' + z[2] + ' blocos de base e ' + z[1] + ' de altura', 'dim']); }
     if (MD.usage[id]) out.push(['Clique na frente para usar', 'good']);
     if (MD.item[id] && MD.item[id].rot) out.push(['A frente gira para você', 'dim']);
     if (MD.emit[id]) out.push(['Ilumina o ambiente', 'good']);

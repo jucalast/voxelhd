@@ -29,7 +29,7 @@ test('todo arquivo de js/ é carregado pelo index.html (e vice-versa)', () => {
 });
 test('errors.js carrega primeiro (captura erros dos demais)', () => assert.strictEqual(tags[0], 'errors.js'));
 test('ordem de dependências: config < worker < textures < gl < shaders < world < main', () => {
-  const order = ['models.js', 'config.js', 'worker.js', 'textures-modern.js', 'textures-nature.js', 'textures.js', 'gl.js', 'shaders.js', 'world.js', 'main.js'];
+  const order = ['models.js', 'config.js', 'worker.js', 'textures-modern.js', 'textures-nature.js', 'textures-urban.js', 'textures.js', 'gl.js', 'shaders.js', 'world.js', 'main.js'];
   const idx = order.map((f) => tags.indexOf(f));
   assert.ok(idx.every((i) => i >= 0), 'arquivo ausente');
   assert.deepStrictEqual([...idx].sort((a, b) => a - b), idx);
@@ -653,7 +653,7 @@ console.log('Lajes, escadas e mundos embutidos');
   });
   test('models.js: caixas válidas, ids únicos, pares altos e portas consistentes', () => {
     const MD = new Function(modelsSrc + 'return makeModels();')();
-    assert.ok(MD.items.length > 100 && MD.MODEL1 < 4096, 'itens ' + MD.items.length + ' ids até ' + MD.MODEL1);
+    assert.ok(MD.items.length > 100 && MD.MODEL1 < 8192, 'itens ' + MD.items.length + ' ids até ' + MD.MODEL1);
     for (const id in MD.box) for (const b of MD.box[id]) {
       for (let a = 0; a < 3; a++) assert.ok(Number.isInteger(b.b[a]) && Number.isInteger(b.b[a + 3]) && b.b[a] < b.b[a + 3] && b.b[a] > -256 && b.b[a + 3] < 512, 'caixa inválida em ' + id + ' ' + MD.nm[id]);
       assert.ok(b.l.every((l) => Number.isInteger(l) && l >= 0 && l < MD.LAY0 + MD.TEXN.length), 'camada inválida em ' + id);
@@ -661,8 +661,70 @@ console.log('Lajes, escadas e mundos embutidos');
     for (const id in MD.pair) { const pr = MD.pair[id], other = MD.pair[+id + (pr.dy > 0 ? 0 : 0)]; assert.ok(pr.dy === 1 || pr.dy === -1); assert.ok(MD.box[id]); }
     for (const id in MD.toggle) assert.strictEqual(MD.toggle[MD.toggle[id]], +id, 'porta ' + id);
     for (const d of Object.values(MD.byKey)) if (d.tall) for (let k = 0; k < d.ids.length; k++) assert.ok(MD.pair[d.ids[k]].dy === 1 && MD.pair[d.top[k]].dy === -1, d.key);
-    assert.deepStrictEqual(MD.TEXN.slice(-7), ['led', 'ledg', 'ambar', 'lant', 'shade', 'tv_on', 'cook_on']);
+    const e0 = MD.TEXN.indexOf('led'); assert.deepStrictEqual(MD.TEXN.slice(e0, e0 + 7), ['led', 'ledg', 'ambar', 'lant', 'shade', 'tv_on', 'cook_on']);   // emissivas contíguas
+    for (const k in MD.cubes) assert.ok(MD.blk[MD.cubes[k]][0] < 256 && MD.blk[MD.cubes[k]][2] < 256, 'cubo com camada > 255: ' + k);   // a camada de cubo cabe em 8 bits
     assert.strictEqual(MD.emL[0], MD.L.led); assert.strictEqual(MD.emL[1], MD.L.cook_on);
+  });
+  test('objetos urbanos (prop): peças cortadas por bloco, âncora primeiro, ids únicos e volume igual nas 4 rotações', () => {
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    const props = Object.values(MD.byKey).filter((d) => d.prop);
+    assert.ok(props.length >= 40, 'objetos: ' + props.length);
+    const seen = new Set(), vol = (list) => list.reduce((t, p) => t + MD.box[p.id].reduce((u, b) => u + (b.b[3] - b.b[0]) * (b.b[4] - b.b[1]) * (b.b[5] - b.b[2]), 0), 0);
+    for (const d of props) {
+      assert.strictEqual(d.pieces.length, d.rot ? 4 : 1, d.key);
+      d.pieces.forEach((list, k) => {
+        assert.deepStrictEqual([list[0].dx, list[0].dy, list[0].dz], [0, 0, 0], d.key + ': âncora primeiro');
+        assert.strictEqual(list[0].id, d.ids[k]);
+        for (const p of list) {
+          assert.ok(!seen.has(p.id), 'id repetido ' + p.id); seen.add(p.id);
+          assert.strictEqual(MD.canon[p.id], d.ids[0], d.key); assert.strictEqual(MD.propOf[p.id].d, d);
+          for (const b of MD.box[p.id]) for (let a = 0; a < 3; a++) assert.ok(b.b[a] >= 0 && b.b[a + 3] <= 64, d.key + ': caixa fora do bloco');
+        }
+        assert.strictEqual(vol(list), vol(d.pieces[0]), d.key + ': girar não pode mudar o volume (k=' + k + ')');
+      });
+    }
+    const car = MD.byKey.carro_verm; assert.deepStrictEqual(car.size, [2, 2, 5], 'carro: 2 de largura, 2 de altura, 5 de comprimento');
+    assert.ok(MD.byKey.onibus.size[2] >= 11 && MD.byKey.poste_luz.size[1] >= 6);
+  });
+  test('Cidade Abandonada (v10): todo objeto de vários blocos está inteiro no mapa e há os principais tipos', () => {
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'chale-na-neve-v10.json'), 'utf8')), grid = new Map(), K = (x, y, z) => x + ',' + y + ',' + z;
+    for (const [ck, pairs] of w.edits) { const cx = Math.floor(ck / 65536) - 32768, cz = (ck % 65536) - 32768; for (const [idx, id] of pairs) grid.set(K(cx * 16 + (idx & 15), idx >> 8, cz * 16 + ((idx >> 4) & 15)), id); }
+    const count = {}; let broken = 0;
+    for (const [k, id] of grid) {
+      const po = MD.propOf[id]; if (!po) continue;
+      const [x, y, z] = k.split(',').map(Number), ax = x - po.dx, ay = y - po.dy, az = z - po.dz;
+      if (po.dx === 0 && po.dy === 0 && po.dz === 0) count[po.d.key] = (count[po.d.key] || 0) + 1;
+      for (const p of po.d.pieces[po.k]) if (grid.get(K(ax + p.dx, ay + p.dy, az + p.dz)) !== p.id) { broken++; break; }
+    }
+    assert.strictEqual(broken, 0, 'peças soltas (objeto cortado ao meio): ' + broken);
+    const cars = Object.keys(count).filter((k) => /^(carro|taxi|van|picape|ambulancia)/.test(k)).reduce((t, k) => t + count[k], 0);
+    assert.ok(cars >= 25, 'veículos: ' + cars);
+    for (const k of ['onibus', 'caminhao_militar', 'poste_luz', 'semaforo', 'hidrante', 'lixeira_rua', 'alambrado', 'outdoor', 'abrigo_onibus', 'poste_energia']) assert.ok(count[k] >= 1, 'falta ' + k);
+    for (const c of ['asfalto_rach', 'calcada_q', 'conc_sujo', 'gesso_sujo', 'tijolo_sujo', 'queimado']) { let n = 0; for (const id of grid.values()) if (id === MD.cubes[c]) n++; assert.ok(n > 50, 'poucos blocos de ' + c); }
+  });
+  test('Metrópole Retomada (v11): objetos inteiros, prédios altos, escada de incêndio, viaduto, água e muito verde', () => {
+    const MD = new Function(modelsSrc + 'return makeModels();')();
+    const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'chale-na-neve-v11.json'), 'utf8')), grid = new Map(), K = (x, y, z) => x + ',' + y + ',' + z;
+    for (const [ck, pairs] of w.edits) { const cx = Math.floor(ck / 65536) - 32768, cz = (ck % 65536) - 32768; for (const [idx, id] of pairs) grid.set(K(cx * 16 + (idx & 15), idx >> 8, cz * 16 + ((idx >> 4) & 15)), id); }
+    const zone = w.zones.find((z) => z.n === 'Metrópole Retomada'); assert.ok(zone, 'zona de zumbis da metrópole');
+    assert.ok(w.zones.some((z) => z.n === 'Cidade Abandonada'), 'a Cidade Abandonada continua no mapa');
+    const count = {}, n = {}; let broken = 0, top = 0;
+    for (const [k, id] of grid) {
+      const [x, y, z] = k.split(',').map(Number); if (x < zone.x0 || x > zone.x1 || z < zone.z0 || z > zone.z1) continue;
+      n[id] = (n[id] || 0) + 1; if (id && y > top) top = y;
+      const po = MD.propOf[id]; if (!po) continue;
+      if (po.dx === 0 && po.dy === 0 && po.dz === 0) count[po.d.key] = (count[po.d.key] || 0) + 1;
+      for (const p of po.d.pieces[po.k]) if (grid.get(K(x - po.dx + p.dx, y - po.dy + p.dy, z - po.dz + p.dz)) !== p.id) { broken++; break; }
+    }
+    assert.strictEqual(broken, 0, 'peças soltas: ' + broken);
+    assert.ok(top >= 85 && top < 96, 'torres altas dentro do limite do mundo: ' + top);
+    const cars = Object.keys(count).filter((k) => /^(carro|taxi|van|picape)/.test(k)).reduce((t, k) => t + count[k], 0);
+    assert.ok(cars >= 15 && count.onibus >= 1 && count.barreira_concreto >= 3, 'veículos ' + cars + ', ônibus ' + count.onibus);
+    const ids = (k) => MD.byKey[k].ids.reduce((t, i) => t + (n[i] || 0), 0);
+    assert.ok(ids('sacada_ferro') > 40 && ids('escada_ferro_a') + ids('escada_ferro_b') > 40, 'escadas de incêndio');
+    assert.ok(ids('trepadeira') > 1500 && ids('hera_teto') > 100 && ids('arame_farpado') >= 4, 'hera e arame farpado');
+    assert.ok(n[10] > 200 && n[5] > 60 && n[6] > 600, 'canal de água e árvores');
   });
   test('porta nova tem espessura real (batente de ~4 cm + folha recuada), não é uma folha de papel', () => {
     const MD = new Function(modelsSrc + 'return makeModels();')();
@@ -772,7 +834,7 @@ console.log('Lajes, escadas e mundos embutidos');
     }
     assert.strictEqual(owner.size, all.size, 'luzes sem interruptor: ' + [...all].filter((k) => !owner.has(k)).join(' '));
   };
-  test('Chalé na Neve: interruptores já ligados às luzes de cada cômodo (fiação embutida)', () => checkSwitches('chale-na-neve-v9.json', 13));
+  test('Chalé na Neve: interruptores já ligados às luzes de cada cômodo (fiação embutida)', () => checkSwitches('chale-na-neve-v10.json', 13));
   test('Loft Industrial: cada luz da casa obedece a exatamente um dos 4 interruptores', () => {
     const w = JSON.parse(fs.readFileSync(path.join(root, 'worlds', 'loft-industrial-v6.json'), 'utf8'));
     const grid = new Map(), S = powerSim(grid), MD = S.MD;

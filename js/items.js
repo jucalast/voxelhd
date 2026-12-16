@@ -160,7 +160,7 @@ for (let m = 0; m < PART_MATS.length; m++) {                       // receitas: 
 // ---- móveis, eletros, revestimentos e luz (models.js): receitas simples na bancada ----
 {
   const FLOOR_NEED = { porc_b: { 98: 1, 4: 1 }, porc_g: { 98: 1, 8: 1 }, porc_c: { 33: 2 }, porc_m: { 33: 1, 101: 1 }, cqueim: { 98: 1, 3: 1 }, cqueim_d: { 99: 1, 3: 1 }, deck: { 7: 2, 100: 1 } };
-  const CAT_NEED = { Cozinha: { 7: 3, 102: 1 }, Sala: { 7: 3, 105: 3 }, Quarto: { 7: 4, 105: 4 }, Banheiro: { 98: 2, 102: 1 }, Luz: { 101: 1, 102: 1, 9: 1 }, Portas: { 7: 6, 9: 1 }, Decoração: { 7: 1, 105: 2 } };
+  const CAT_NEED = { Cozinha: { 7: 3, 102: 1 }, Sala: { 7: 3, 105: 3 }, Quarto: { 7: 4, 105: 4 }, Banheiro: { 98: 2, 102: 1 }, Luz: { 101: 1, 102: 1, 9: 1 }, Portas: { 7: 6, 9: 1 }, Decoração: { 7: 1, 105: 2 }, Cidade: { 102: 2, 101: 1 } };
   const key = {}; for (const k in MD.cubes) key[MD.cubes[k]] = k;
   for (const it of MD.items) {
     if (MD.rawNeed[it.id]) { RECIPES.push({ out: [it.id, MD.rawNeed[it.id].n], need: MD.rawNeed[it.id].need, st: 18, name: it.name }); continue; }
@@ -173,6 +173,7 @@ for (let m = 0; m < PART_MATS.length; m++) {                       // receitas: 
     need = Object.assign({}, CAT_NEED[it.cat] || { 7: 4 });
     if (/forno|geladeira|fogao|cooktop|lavadora|microondas|coifa|tv/.test(d.key)) need = { 102: 6, 9: 2, 101: 2 };
     if (d.tall || d.door) for (const k in need) need[k] *= 2;
+    if (d.prop) { const n = Math.max(1, Math.ceil(d.pieces[0].length / 4)); for (const k in need) need[k] *= n; }   // objetos grandes custam mais ferro e carvão
     const ENERGIA = { fio: [{ 102: 1, 101: 1 }, 16], interruptor: [{ 102: 1, 98: 1 }, 2], bateria: [{ 102: 2, 101: 4, 103: 1 }, 1], laje_mez_c: [{ 99: 2, 102: 1 }, 4] };   // ferro + carvão
     if (ENERGIA[d.key]) { RECIPES.push({ out: [it.id, ENERGIA[d.key][1]], need: ENERGIA[d.key][0], st: 18, name: it.name }); continue; }
     RECIPES.push({ out: [it.id, 1], need, st: 18, name: it.name });
@@ -198,8 +199,9 @@ function tileCanvas(l) {
 // ícone 3D do móvel: projeção isométrica das caixas, cada face com a própria textura (as caixas vêm de MD.box)
 function modelIcon(id, g) {
   const d = MD.item[id], parts = [];
-  const add = (ids, y0, x0) => { for (const bo of MD.box[ids]) { const b = bo.b.slice(); b[0] += x0 || 0; b[3] += x0 || 0; parts.push({ bo: Object.assign({}, bo, { b }), y0 }); } };
-  if (d.door) { for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) add(d.ids[r][c][0], r * 64, c * 64); } else { add(id, 0); if (d.tall) add(d.top[0], 64); }
+  const add = (ids, y0, x0, z0) => { for (const bo of MD.box[ids]) { const b = bo.b.slice(); b[0] += x0 || 0; b[3] += x0 || 0; b[2] += z0 || 0; b[5] += z0 || 0; parts.push({ bo: Object.assign({}, bo, { b }), y0 }); } };
+  if (d.prop) { for (const p of d.pieces[0]) add(p.id, p.dy * 64, p.dx * 64, p.dz * 64); }              // objeto de vários blocos: o ícone mostra o conjunto inteiro
+  else if (d.door) { for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) add(d.ids[r][c][0], r * 64, c * 64); } else { add(id, 0); if (d.tall) add(d.top[0], 64); }
   const C = 0.866, S = 0.5;                                  // isométrica: x vai à direita-baixo, z à esquerda-baixo
   const pj = (x, y, z) => [(x - z) * C, (x + z) * S - y];
   let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;

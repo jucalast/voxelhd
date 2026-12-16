@@ -180,23 +180,35 @@ Quinto mundo embutido (`worlds/loft-industrial-v6.json`, `node tools/build-mansi
 
 Peças novas: `conc_pol`, `conc_esc`, `tijolo_g`, `jl_{b,m,t}{,L,R,LR}` (janela de loft), `lareira_e`/`lareira_d`, `prat_led`, `prat_livros1/2`, `prat_planta`, `prat_vaso`, `prat_hera`, `tv_xl`, `rack2_f`/`rack2_n`, `sofa2_*`, `pufe2_t`, `pufe2_manta_t`, `tapete_losango`, `mesa2_a`/`mesa2_b`, `mesa_lat2`, `gato_t`, `lanterna_g`, `corrente`, `degrau_aco`, `guarda_vidro`, `ilha_m`, `banqueta2`, `pendente_lin`, `cafeteira`. Peças com "_t" já trazem o tapete embaixo (um bloco só comporta uma peça). Peças grandes (TV, mesa) usam caixas que saem do bloco, como permite o formato dos móveis.
 
-## Cidade Abandonada (mundo "Chalé na Neve + Praia + Cidade", `worlds/chale-na-neve-v9.json`)
-Gerada por `node tools/build-city.js`, que lê o `chale-na-neve-v8.json` e grava o v9. Fica na planície plana a leste da praia (x 290..469, z −545..−416), e o mundo começa na entrada da avenida.
-- **Ruas:** avenida leste-oeste e duas ruas, com calçadas, faixa amarela, faixas de pedestre, postes e semáforos apagados; o asfalto está rachado, com mato e cascalho.
-- **Prédios, todos mobiliados:**
-  - supermercado (gôndolas, caixas, geladeiras, depósito, escritório) e estacionamento;
-  - prédio de 5 andares com 10 apartamentos (sala, cozinha, quarto, banheiro), escada, portaria e lavanderia; o último andar desabou;
-  - lanchonete com piso xadrez, balcão, banquetas, cabines, cozinha e jukebox;
-  - oficina mecânica;
-  - delegacia com recepção, celas (uma trancada), sala do delegado e **arsenal**;
-  - posto de gasolina com cobertura, bombas e loja de conveniência;
-  - praça com fonte, bancos, árvores mortas e ponto de ônibus;
-  - igreja com vitrais, bancos, altar e torre com sino;
-  - hospital de 2 andares com consultórios, enfermaria, farmácia, quartos e UTI;
-  - 7 casas.
-- **Abandono:** vidros quebrados, buracos, musgo, trepadeiras, móveis revirados, entulho, telhados caídos, carros queimados, ônibus largado e barricada militar com caminhão.
-- **Loot:** 168 armários, geladeiras e estantes com comida, munição, granadas, molotovs e armas. As melhores armas estão no arsenal da delegacia e na guarita militar.
+## Metrópole Retomada (mundo "Chalé na Neve + Praia + Cidade + Metrópole", `worlds/chale-na-neve-v11.json`)
+Gerada por `node tools/build-metro.js`, que lê o v10 e grava o v11 (mundo novo: quem já tinha o v10 salvo continua com ele).
+Fica na área plana a oeste da Cidade Abandonada (x -60..49, z -80..69; marcador "Metrópole Retomada" no mapa). É um centro de
+cidade grande tomado pela natureza: avenida-cânion norte-sul com asfalto rachado, canal de água e mato alto; árvores crescendo na
+rua e nos telhados; carros e ônibus enferrujados; barricada com arame farpado; dois viadutos de concreto (um quebrado no meio)
+com hera pendurada; cortiços de tijolo com escadas de incêndio de ferro, torres de concreto de até 14 andares com a fachada vazada,
+prédio clássico de pedra e estacionamento de andares abertos (com carros). Cada prédio tem escada interna em ziguezague, pisos
+velhos com mato e hera no teto, entulho e armários com loot; a área é zona de zumbis.
+
+## Cidade Abandonada (mundo "Chalé na Neve + Praia + Cidade", `worlds/chale-na-neve-v10.json`)
+Gerada por `node tools/build-city.js`, que lê o `chale-na-neve-v8.json` e grava o v10 (mundo novo: quem já tinha o v9 salvo continua com ele, e o v10 entra como outro mundo). Fica na planície plana a leste da praia (x 290..469, z −545..−416), e o mundo começa na entrada da avenida.
+- **Ruas:** avenida leste-oeste e duas ruas, com calçadas, faixa amarela e faixas de pedestre. Parte do asfalto virou *Asfalto rachado*, parte da calçada *Calçada quebrada*, e há mato e cascalho rompendo o piso.
+- **Prédios, todos mobiliados:** supermercado, prédio de 5 andares (10 apartamentos), lanchonete, oficina, delegacia com arsenal, posto de gasolina, praça, igreja, hospital de 2 andares e 7 casas.
+- **Abandono feito com itens e blocos próprios (não com cubos comuns):**
+  - **Veículos** (objetos de vários blocos): engarrafamento parado na avenida e nas ruas com carros de cinco cores, queimados, sem rodas, de capô aberto, táxis, vans, picapes e ambulâncias; ônibus largado com o para-brisa trincado; caminhão militar tombado na barricada.
+  - **Mobiliário urbano:** postes de luz (alguns caídos), postes de madeira com fios e transformador, semáforos apagados, placas de PARE / de rua / de risco / VENDE-SE, hidrantes, lixeiras (de pé e tombadas), caçambas, cones, barreiras de concreto, cavaletes com fita, orelhões, abrigo de ônibus quebrado, alambrados (inteiros e rasgados) em volta do estacionamento, outdoors rasgados e carrinhos de supermercado.
+  - **Sujeira:** pilhas de pneus, sacos de lixo, entulho, colchões velhos, cercas quebradas e manchas de óleo espalhados pela cidade e dentro das casas.
+  - **Paredes envelhecidas:** o gerador troca todo material novo pelo mesmo material já gasto (concreto sujo com escorrido de água, reboco manchado, tijolo encardido, tinta desbotada, trechos queimados, algas na base), em manchas grandes e não em blocos soltos; também há hera, pichações ("FUJA", "SOS", X vermelho de casa marcada), cartazes de procura-se rasgados, rachaduras, manchas de infiltração e tábuas pregadas nas janelas.
+- **Loot:** armários, geladeiras e estantes com comida, munição, granadas, molotovs e armas. As melhores armas estão no arsenal da delegacia e na guarita militar.
 - **Zumbis:** dentro da cidade (`world.zones`) nascem até 14, de dia e de noite, no nível do jogador.
+
+## Objetos urbanos de vários blocos (`prop()` em `js/models.js`)
+Carros, ônibus, postes, semáforos etc. são **um item só** na paleta (categoria **Cidade**) que ocupa vários blocos:
+- O objeto é desenhado inteiro em centímetros (`x` leste, `y` cima, `z` sul; frente em `+z`) e `prop()` o corta em peças de 1 bloco, uma por célula ocupada, nas 4 rotações. Cada peça é um modelo comum, então colisão, mira, luz e desenho funcionam bloco a bloco (dá até para subir no capô de um carro baixo).
+- Um clique coloca todas as peças, girando a frente para o jogador (precisa de espaço livre; senão avisa); quebrar qualquer peça remove o conjunto e solta 1 item (`placeProp` / `removeProp` em `js/input.js`). O ícone mostra o conjunto inteiro (`modelIcon` em `js/items.js`).
+- No mapa, o gerador põe o conjunto com `propBox` / `propAt` (`tools/build-city.js`) e o teste confere que nenhum objeto fica cortado ao meio.
+- **Blocos e adesivos novos da categoria Cidade:** Asfalto rachado, Calçada quebrada, Concreto sujo, Concreto com musgo, Reboco manchado, Tijolo encardido, Tintas desbotadas (vermelha, amarela, azul), Parede queimada, Azulejo sujo, Reboco caído, Parede mofada, Entulho, Tapume; adesivos de parede (pichações, cartaz, rachadura, infiltração, teia) e de chão (óleo).
+- **Texturas** (`js/textures-urban.js`): tinta descascada e ferrugem em cinco cores, carro queimado, pneu, vidro trincado (furado, com teia de rachaduras), placas com letras, asfalto rachado, reboco caído, mofo, entulho, tela de arame, outdoor rasgado e os adesivos. São 35 camadas novas; o shader descarta pixels com alfa baixo, e é assim que o vidro quebrado e os adesivos ficam vazados.
+- O limite de ids de modelos no worker subiu de 4096 para 8192 (`NID` em `js/worker.js`).
 
 ## Energia (estilo redstone) — `js/power.js`
 

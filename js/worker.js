@@ -21,7 +21,7 @@ function workerMain() {
   for (let i = 94; i < 98; i++) BLK[i] = [45, 45, 48];
   for (const id in MD.blk) BLK[id] = MD.blk[id];
   for (let m = 0; m < PART_MATS.length; m++) for (let k = 0; k < 6; k++) BLK[PART0 + m * 6 + k] = BLK[PART_MATS[m]];
-  const NID = 4096;
+  const NID = 8192;
   const BOXES = new Array(NID).fill(null);                           // id -> caixas do modelo (lajes, escadas, portas, móveis...)
   for (const id in MD.box) BOXES[id] = MD.box[id];
   const TR = new Uint8Array(NID); // transparentes p/ culling de faces

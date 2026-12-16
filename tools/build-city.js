@@ -1,5 +1,5 @@
 'use strict';
-/* tools/build-city.js — acrescenta a CIDADE ABANDONADA ao mapa "Chalé na Neve + Praia" (lê worlds/chale-na-neve-v8.json, grava worlds/chale-na-neve-v9.json).
+/* tools/build-city.js — acrescenta a CIDADE ABANDONADA ao mapa "Chalé na Neve + Praia" (lê worlds/chale-na-neve-v8.json, grava worlds/chale-na-neve-v10.json).
    Lugar: a grande planície gramada e plana a leste da praia (x 290..469, z -545..-416, chão na altura 28), sem água nem morros.
    Traçado: avenida leste-oeste com canteiro de faixas, duas ruas norte-sul, calçadas, faixas de pedestre, postes e semáforos apagados.
    Prédios (todos mobiliados por dentro, com loot nos armários/geladeiras/estantes):
@@ -15,7 +15,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const H = 96, GV = 2;
-const SRC = path.join(root, 'worlds', 'chale-na-neve-v8.json'), DST = path.join(root, 'worlds', 'chale-na-neve-v9.json');
+const SRC = path.join(root, 'worlds', 'chale-na-neve-v8.json'), DST = path.join(root, 'worlds', 'chale-na-neve-v10.json');
 const world = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 const SEED = world.seed;
 const SITE = { x: 290, z: -545 }, GY = 28, LW = 180, LD = 130;
@@ -49,7 +49,7 @@ const ROAD = C.conc_esc, WALK = C.cqueim, CURB = C.concreto_ap;
 const SLAB_COBBLE = 42 + 6 * 1, SLAB_PLANK = 42, SLAB_SBRICK = 42 + 6 * 2;
 const ST = (m, k) => 42 + m * 6 + 2 + k;                    // escada do material m (0 tábuas,1 pedregulho,2 tij. pedra,3 mármore,4 mogno,5 tijolo,6 telha,7 arenito) · k: 0 sobe p/ +x, 1 p/ -x, 2 p/ +z, 3 p/ -z
 const KS = 0, KE = 1, KN = 2, KW = 3;                       // frente do móvel virada para +z, +x, -z, -x
-const PLANTS = [11, 11, 11, 11, 14, 12, 13].concat(MM.plantK && MM.plantK.grama_s ? [MM.plantK.grama_s, MM.plantK.grama_s] : []);
+const PLANTS = [11, 11, 11, 11, 11, 14].concat([MM.plantK.grama_s, MM.plantK.grama_s, MM.plantK.moita, MM.plantK.moita, MM.plantK.barba].filter(Boolean));   // mato e capim seco (poucas flores)
 
 // ---------- mapa de blocos da cidade (coordenadas locais) ----------
 const M = new Map(), WALL = new Map(), CONT = new Map();
@@ -104,11 +104,11 @@ const W0 = view(0, 0);
 function mess(v, x0, x1, z0, z1, y, pDel, pDeb) {
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
     const id = v.get(x, z, y);
-    if (id && id >= 200 && !TALL.has(id) && !TOPS.has(id) && !DOORS.has(id) && rnd() < pDel) {
+    if (id && id >= 200 && !TALL.has(id) && !TOPS.has(id) && !DOORS.has(id) && !MM.propOf[id] && rnd() < pDel) {
       const up = v.get(x, z, y + 1); if (up && up >= 200 && !TOPS.has(up)) v.set(x, z, y + 1, AIR);
       v.set(x, z, y, AIR); CONT.delete(v.X(x) + ',' + y + ',' + v.Z(z));
     }
-    if (!v.get(x, z, y) && rnd() < pDeb) v.set(x, z, y, pick([SLAB_COBBLE, SLAB_COBBLE, SLAB_PLANK, SLAB_SBRICK, def('caixote').ids[0]]));
+    if (!v.get(x, z, y) && rnd() < pDeb) v.set(x, z, y, pick([SLAB_COBBLE, SLAB_COBBLE, SLAB_PLANK, SLAB_SBRICK, def('caixote').ids[0], def('entulho_pilha').ids[0], def('sacos_lixo').ids[0], def('pneus_pilha').ids[0]]));
   }
 }
 
@@ -139,29 +139,34 @@ function vehicle(x, z, along, L, paint) {   // paint(i, j, y) -> id | undefined
     if (along === 'x') setW(x + i, z + j, y, id); else setW(x + j, z + i, y, id);
   }
 }
+// objetos de vários blocos (models.js, prop): `at` põe pela ÂNCORA (k = rotação da frente: 0 +z, 1 +x, 2 -z, 3 -x); `box` põe pelo canto mínimo da pegada
+function pieces(key, k) { const d = def(key); if (!d.pieces) throw new Error('não é objeto: ' + key); return d.pieces[k % d.pieces.length]; }
+function propAt(key, x, z, y, k = 0) { for (const p of pieces(key, k)) setW(x + p.dx, z + p.dz, y + p.dy, p.id); }
+function propBox(key, x0, z0, y, k = 0) {
+  const ps = pieces(key, k), mx = Math.min(...ps.map((p) => p.dx)), mz = Math.min(...ps.map((p) => p.dz));
+  propAt(key, x0 - mx, z0 - mz, y, k); return ps;
+}
+const FREE_GROUND = new Set([GRASS, GRAVEL, ROAD, WALK, C.cqueim_d, C.asfalto_rach, C.calcada_q, CWHITE, WOOL_Y]);
+function canBox(key, x0, z0, y, k = 0) {
+  const ps = pieces(key, k), mx = Math.min(...ps.map((p) => p.dx)), mz = Math.min(...ps.map((p) => p.dz));
+  return ps.every((p) => { const x = x0 - mx + p.dx, z = z0 - mz + p.dz; return x >= 0 && z >= 0 && x < LW && z < LD && getW(x, z, y + p.dy) === undefined && (p.dy > 0 || FREE_GROUND.has(getW(x, z, y - 1))); });
+}
+function tryAt(key, x, z, y, k = 0) {
+  const ps = pieces(key, k);
+  if (!ps.every((p) => getW(x + p.dx, z + p.dz, y + p.dy) === undefined && (p.dy > 0 || FREE_GROUND.has(getW(x + p.dx, z + p.dz, y - 1))))) return false;
+  propAt(key, x, z, y, k); return true;
+}
+const tryBox = (key, x0, z0, k = 0, y = 1) => { if (!canBox(key, x0, z0, y, k)) return false; propBox(key, x0, z0, y, k); return true; };
 function car(x, z, along, col, burned = false) {
-  const body = burned ? C.cqueim_d : col, flip = rnd() < 0.5;
-  vehicle(x, z, along, 5, (i0, j, y) => {
-    const i = flip ? 4 - i0 : i0, edge = j !== 1;
-    if (y === 1) return (i === 1 || i === 3) && edge ? CGRAF : body;
-    if (y === 2) { if (i === 0 || i === 4) return body; if (i === 2 && !edge) return AIR; return burned || rnd() < 0.4 ? AIR : GLASS; }
-    if (y === 3) return i >= 1 && i <= 3 ? (burned && rnd() < 0.35 ? AIR : body) : undefined;
-  });
+  const key = burned ? pick(['carro_queimado', 'carro_queimado', 'carro_queimado', 'taxi_abandonado']) : col === WOOL_R ? pick(['carro_verm', 'carro_verm', 'ambulancia']) : col === WOOL_W ? pick(['carro_branco', 'van_branca', 'carro_capo_aberto']) : col === WOOL_Y ? pick(['taxi_abandonado', 'carro_amarelo', 'carro_amarelo']) : col === C.g_sage ? pick(['carro_verde', 'picape_abandonada']) : pick(['carro_azul', 'carro_sem_rodas', 'van_azul']);
+  const k = along === 'x' ? (rnd() < 0.5 ? 1 : 3) : (rnd() < 0.5 ? 0 : 2), jx = along === 'x' ? 0 : (rnd() < 0.5 ? 0 : 1), jz = along === 'x' ? (rnd() < 0.5 ? 0 : 1) : 0;
+  return tryBox(key, x + jx, z + jz, k);
 }
-function bus(x, z, along) {
-  vehicle(x, z, along, 11, (i, j, y) => {
-    const edge = j !== 1;
-    if (y === 1) return (i === 2 || i === 8) && edge ? CGRAF : (i === 0 || i === 10 || edge ? WOOL_Y : CGRAF);
-    if (y === 2) { if (!edge && i > 0 && i < 10) return AIR; if (i === 0 || i === 10) return edge ? WOOL_Y : (rnd() < 0.5 ? AIR : GLASS); return i % 3 === 0 ? WOOL_Y : rnd() < 0.55 ? AIR : GLASS; }
-    if (y === 3) return rnd() < 0.08 ? AIR : WOOL_W;
-  });
-}
+function bus(x, z, along) { propBox('onibus', x, z, 1, along === 'x' ? 3 : 0); }
 function lamppost(x, z, dz, fallen = false) {
-  if (fallen) { for (let i = 0; i < 5; i++) setW(x + (dz ? 0 : i), z + (dz ? i * dz : 0), 1, CGRAF); setW(x, z, 1, CGRAF); return; }
-  for (let y = 1; y <= 5; y++) setW(x, z, y, CGRAF);
-  setW(x, z + dz, 5, CGRAF); W0.put(x, z + dz, 4, 'spot_off');
+  tryAt(fallen ? 'poste_luz_caido' : 'poste_luz', x, z, 1, dz > 0 ? 0 : 2);
 }
-function trafficLight(x, z) { setW(x, z, 1, CGRAF); setW(x, z, 2, CGRAF); setW(x, z, 3, C.g_sage); setW(x, z, 4, WOOL_Y); setW(x, z, 5, WOOL_R); setW(x, z, 6, CGRAF); }
+function trafficLight(x, z) { tryAt('semaforo', x, z, 1, z < 63 ? 0 : 2); }
 function tree(x, z, dead) {
   const h = ri(4, 7);
   for (let y = 1; y <= h; y++) setW(x, z, y, LOG);
@@ -196,17 +201,10 @@ for (const r of RUAS) {                                                // faixas
 for (let x = 0; x < LW; x++) for (let z = 0; z < LD; z++) {
   const id = getW(x, z, 0); if (id !== ROAD && id !== WALK && id !== WOOL_Y && id !== CWHITE) continue;
   const h = hash(x, 0, z, 7);
-  if (h < 0.045) { setW(x, z, 0, GRASS); setW(x, z, 1, pick(PLANTS)); }
-  else if (h < 0.075) setW(x, z, 0, GRAVEL);
+  if (h < 0.1) { setW(x, z, 0, GRASS); setW(x, z, 1, pick(PLANTS)); }
+  else if (h < 0.15) setW(x, z, 0, GRAVEL);
   else if (h < 0.085) setW(x, z, 0, C.cqueim_d);
 }
-// postes e semáforos
-for (let x = 4; x < LW; x += 14) {
-  if (RUAS.some((r) => x >= r.x0 - 1 && x <= r.x1 + 1)) continue;
-  lamppost(x, 58, 1, hash(x, 1, 58) < 0.15); lamppost(x + 7, 68, -1, hash(x, 1, 68) < 0.15);
-}
-for (const r of RUAS) { trafficLight(r.x0, 57); trafficLight(r.x1, 69); for (let z = 6; z < LD; z += 16) if (z < 50 || z > 76) lamppost(r.x0, z, 1, hash(r.x0, 2, z) < 0.2); }
-
 // ======================================================================================
 // CASA (13 x 13, um pavimento, telhado de duas águas) — frente em z = 12
 // ======================================================================================
@@ -664,11 +662,7 @@ function hospital(v) {
     if (Math.hypot(x - 29.5, z - 7.5) < 2.2 && h > 0.3) { v.set(x, z, b, AIR); if (!v.get(x, z, 1)) v.set(x, z, 1, pick([CWHITE, COBBLE, SLAB_COBBLE])); }
   }
   // ambulância
-  vehicle(v.X(28), v.Z(D + 4), 'x', 7, (i, j, y) => {
-    if (y === 1) return (i === 1 || i === 5) && j !== 1 ? CGRAF : WOOL_W;
-    if (y === 2) { if (i <= 1) return j === 1 && i === 1 ? AIR : (i === 0 ? (rnd() < 0.5 ? GLASS : AIR) : WOOL_W); if (j === 1) return AIR; return i % 2 ? WOOL_R : WOOL_W; }
-    if (y === 3) return i === 0 ? undefined : i === 2 ? WOOL_R : WOOL_W;
-  });
+  propBox('ambulancia', v.X(28), v.Z(D + 4), 1, 1);
 }
 
 // ======================================================================================
@@ -686,10 +680,8 @@ function plaza() {
   for (const z of [73, 76, 90, 93]) { if (rnd() < 0.85) W0.put(cx - 3, z, 1, 'banco', KE); if (rnd() < 0.85) W0.put(cx + 3, z, 1, 'banco', KW); }
   for (const [x, z] of [[cx - 4, cz - 4], [cx + 4, cz + 4], [cx - 4, cz + 4], [cx + 4, cz - 4]]) lamppost(x, z, 0 + (z < cz ? -1 : 1), hash(x, 3, z) < 0.25);
   for (const [x, z, dead] of [[72, 75, true], [80, 90, false], [104, 75, false], [110, 90, true], [72, 91, false], [112, 76, true], [99, 92, true], [84, 74, false]]) tree(x, z, dead);
-  // ponto de ônibus na avenida
-  for (let x = 100; x <= 104; x++) { setW(x, 69, 4, CWHITE); setW(x, 70, 4, CWHITE); setW(x, 71, 4, CWHITE); for (let y = 1; y <= 3; y++) setW(x, 71, y, rnd() < 0.5 ? AIR : GLASS); }
-  for (const x of [100, 104]) for (let y = 1; y <= 3; y++) setW(x, 71, y, CGRAF);
-  for (let x = 101; x <= 103; x++) W0.put(x, 70, 1, 'banco', KN);
+  // ponto de ônibus na avenida (abrigo quebrado, aberto para o norte)
+  propBox('abrigo_onibus', 100, 69, 1, 2);
 }
 function parking() {
   for (let x = 39; x <= 54; x++) for (let z = 31; z <= 56; z++) setW(x, z, 0, (x === 46 || x === 47) ? ROAD : (z - 31) % 4 === 0 ? CWHITE : ROAD);
@@ -702,14 +694,8 @@ function barricade() {
   for (let z = 58; z <= 68; z += 3) setW(176, z, 1, C.g_areia);
   for (let x = 172; x <= 175; x++) for (let z = 71; z <= 73; z++) { setW(x, z, 0, C.cqueim); for (let y = 1; y <= 3; y++) setW(x, z, y, x === 172 || x === 175 || z === 71 || z === 73 ? C.g_sage : AIR); setW(x, z, 4, C.g_sage); }
   setW(173, 71, 1, AIR); setW(173, 71, 2, AIR); setW(174, 73, 2, GLASS); W0.put(174, 72, 1, 'guarda_c', KN, lootOf('armory'));
-  // caminhão militar
-  vehicle(160, 60, 'x', 8, (i, j, y) => {
-    if (y === 1) return (i === 1 || i === 5 || i === 6) && j !== 1 ? CGRAF : C.g_sage;
-    if (i <= 1) { if (y === 2) return i === 0 ? (j === 1 ? GLASS : C.g_sage) : (j === 1 ? AIR : GLASS); if (y === 3) return C.g_sage; return undefined; }
-    if (y === 2) return j === 1 ? (rnd() < 0.5 ? def('caixote').ids[0] : AIR) : C.g_sage;
-    if (y === 3) return j === 1 ? AIR : C.g_sage;
-    if (y === 4) return rnd() < 0.2 ? AIR : C.g_sage;
-  });
+  // caminhão militar tombado na barricada
+  propBox('caminhao_militar', 158, 60, 1, 3);
   for (const z of [59, 66]) for (let y = 1; y <= 2; y++) setW(173, z, y, HAY);
 }
 
@@ -741,6 +727,48 @@ car(20, 61, 'x', WOOL_R, true); car(34, 64, 'x', WOOL_W, false); car(70, 60, 'x'
 car(140, 61, 'x', WOOL_W, false); car(59, 30, 'z', WOOL_R, false); car(120, 90, 'z', C.g_sage, true); car(58, 100, 'z', WOOL_W, true);
 bus(88, 62, 'x');
 
+// ---------- mobiliário urbano e sinais de abandono (objetos de models.js) ----------
+function dress() {
+  // postes de luz e semáforos (só onde cabem)
+  for (let x = 4; x < LW; x += 14) {
+    if (RUAS.some((r) => x >= r.x0 - 1 && x <= r.x1 + 1)) continue;
+    lamppost(x, 58, 1, hash(x, 1, 58) < 0.15); lamppost(x + 7, 68, -1, hash(x, 1, 68) < 0.15);
+  }
+  for (const r of RUAS) { trafficLight(r.x0, 57); trafficLight(r.x1, 69); for (let z = 6; z < LD; z += 16) if (z < 50 || z > 76) lamppost(r.x0, z, 1, hash(r.x0, 2, z) < 0.2); }
+  const put1 = (key, x, z, k = 0) => (def(key).pieces ? tryBox(key, x, z, k) : (getW(x, z, 1) === undefined && FREE_GROUND.has(getW(x, z, 0)) ? (setW(x, z, 1, def(key).ids[k]), true) : false));
+  // cruzamentos: placas de PARE e de rua enferrujadas
+  for (const r of RUAS) { tryBox('placa_pare', r.x0, 51, 2); tryBox('placa_pare', r.x1, 75, 0); tryBox('placa_rua', r.x1, 52, 1); tryBox('placa_rua', r.x0, 74, 3); }
+  // calçadas da avenida: hidrantes, lixeiras, postes de madeira com fios, orelhões
+  for (const x of [14, 46, 88, 112, 140, 168]) { put1('hidrante', x, 59); put1('hidrante', x + 9, 67); }
+  for (const x of [20, 52, 76, 108, 132, 160]) put1('lixeira_rua', x, 59, ri(0, 3));
+  for (const x of [30, 96, 150]) put1('lixeira_tombada', x, 67, ri(0, 3));
+  for (const x of [10, 38, 70, 100, 134, 164]) { put1('poste_energia', x, 57, ri(0, 1) * 2); put1('poste_energia', x + 14, 70, ri(0, 1) * 2); }
+  put1('orelhao', 94, 59, 0); put1('orelhao', 132, 67, 2);
+  // outdoor rasgado de frente para a avenida
+  { let n = 0; for (const x of [150, 6, 100, 30, 120, 70, 12, 160, 40, 84]) { for (const z of [55, 54, 53, 52, 50]) if (n < 2 && tryBox('outdoor', x, z, 0)) { n++; break; } } }
+  // placas de VENDE-SE na frente das casas
+  for (const x of [11, 29, 47]) put1('placa_vende', x, 24, 0); for (const x of [9, 29]) put1('placa_vende', x, 106, 2);
+  // alambrado rasgado em volta do estacionamento
+  for (let x = 38; x <= 55; x++) { if (!(x >= 45 && x <= 48)) tryBox(rnd() < 0.3 ? 'alambrado_rasgado' : 'alambrado', x, 57, 0); tryBox(rnd() < 0.3 ? 'alambrado_rasgado' : 'alambrado', x, 30, 0); }
+  for (let z = 31; z <= 56; z++) { tryBox(rnd() < 0.3 ? 'alambrado_rasgado' : 'alambrado', 38, z, 1); if (rnd() < 0.85) tryBox('alambrado', 55, z, 1); }
+  for (let i = 0; i < 6; i++) tryBox('carrinho_mercado', ri(40, 53), ri(32, 55), ri(0, 3));
+  // engarrafamento parado para sempre: carros na avenida e nas ruas
+  const COLS = [WOOL_R, WOOL_W, C.g_petro, WOOL_Y, C.g_sage];
+  for (const lane of [60, 63, 65, 61]) for (let x = 2 + ri(0, 5); x < LW - 10; x += 6 + ri(0, 9)) { if (RUAS.some((r) => x + 5 > r.x0 - 2 && x < r.x1 + 2)) continue; if (rnd() < 0.55) car(x, lane, 'x', pick(COLS), rnd() < 0.22); }
+  for (const r of RUAS) for (const dx of [1, 5]) for (let z = 2 + ri(0, 5); z < LD - 8; z += 7 + ri(0, 8)) { if (z + 5 > 56 && z < 71) continue; if (rnd() < 0.6) car(r.x0 + dx, z, 'z', pick(COLS), rnd() < 0.2); }
+  // obra abandonada na avenida: barreiras, cavalete com fita e cones
+  tryBox('barreira_concreto', 84, 60, 0); tryBox('barreira_concreto', 86, 66, 0); tryBox('cavalete_fita', 90, 61, 0); tryBox('cavalete_fita', 92, 65, 0);
+  for (let i = 0; i < 9; i++) put1('cone', 78 + i * 2 + ri(0, 1), 61 + ri(0, 5));
+  // lixo, entulho e pneus espalhados por tudo
+  for (let n = 0; n < 260; n++) {
+    const x = ri(1, LW - 2), z = ri(1, LD - 2), g = getW(x, z, 0);
+    if (!g || !FREE_GROUND.has(g) || getW(x, z, 1) !== undefined) continue;
+    const road = g === ROAD || g === CWHITE || g === WOOL_Y || g === C.asfalto_rach;
+    put1(road ? pick(['oleo_chao', 'oleo_chao', 'entulho_pilha', 'cone', 'pneus_pilha', 'sacos_lixo']) : pick(['sacos_lixo', 'sacos_lixo', 'entulho_pilha', 'pneus_pilha', 'lixeira_tombada', 'colchao_velho', 'cerca_quebrada', 'carrinho_mercado']), x, z, ri(0, 3));
+  }
+}
+dress();
+
 // ---------- decadência: musgo, manchas, buracos, trepadeiras, mato no telhado ----------
 const STONY = new Set([BRICK, SBRICK, C.tijolo_r, C.tijolo_g, C.tijolo_b, COBBLE]);
 const CONCR = new Set([CWHITE, C.g_areia, C.g_sage, C.g_terra, C.g_branco]);
@@ -748,21 +776,76 @@ for (const [k, n] of WALL) {
   if (!n) continue;
   const id = M.get(k); if (!id || id === GLASS || id === VITRAL || id === WOOL_R || id === WOOL_W) continue;
   const [x, z, y] = unK(k), h = hash(x, y, z, 71);
-  if (y <= 3 && h < 0.16 && (STONY.has(id) || CONCR.has(id))) M.set(k, MOSS);
-  else if (CONCR.has(id) && hash(x, y, z, 72) < 0.14) M.set(k, C.cqueim_d);
-  else if (h > 0.982 && y >= 2) M.set(k, AIR);
+  if (h > 0.985 && y >= 2) M.set(k, AIR);
+}
+// ENVELHECIMENTO: toda parede troca o material novo pelo mesmo material já gasto (sujeira escorrida, tinta desbotada,
+// fuligem). Nada de blocos "de outro tipo" salpicados: o desgaste vem em manchas grandes e coerentes, como no mundo real.
+const AGED = new Map([[CWHITE, C.conc_sujo], [C.g_branco, C.conc_sujo], [C.g_cinza, C.conc_sujo], [C.g_areia, C.gesso_sujo], [C.g_terra, C.gesso_sujo],
+  [C.g_sage, C.gesso_sujo], [C.g_petro, C.tinta_azul_v], [WOOL_R, C.tinta_verm_v], [WOOL_W, C.conc_sujo], [WOOL_Y, C.tinta_amar_v],
+  [BRICK, C.tijolo_sujo], [C.tijolo_r, C.tijolo_sujo], [C.tijolo_g, C.tijolo_sujo], [C.tijolo_b, C.tijolo_sujo], [SBRICK, C.conc_sujo]]);
+const blob = (x, y, z, s, n = 3) => hash(Math.floor(x / n), Math.floor(y / n), Math.floor(z / n), s);     // manchas de ~3 blocos
+for (const [k, id] of [...M]) {
+  const [x, z, y] = unK(k); if (y < 1 || !AGED.has(id)) continue;
+  if (id === WOOL_Y && WALL.get(k) === undefined) continue;
+  let to = AGED.get(id);
+  const wall = WALL.get(k);
+  if (to === C.conc_sujo || to === C.gesso_sujo) {
+    if (blob(x, y, z, 61) < 0.075) to = C.queimado;                                                // trecho que pegou fogo
+    else if (to === C.gesso_sujo && blob(x, y, z, 62, 2) < 0.1) to = C.tijolo_sujo;                // o reboco caiu e aparece o tijolo
+    else if (y <= 2 && blob(x, y, z, 63, 4) < 0.2) to = C.conc_musgo;                              // algas na base
+    else if (to === C.conc_sujo && blob(x, y, z, 64, 5) < 0.12) to = C.gesso_sujo;
+  } else if (to === C.tijolo_sujo && y <= 2 && blob(x, y, z, 65, 3) < 0.15) to = C.conc_musgo;
+  if (!wall && !(y >= 5) && hash(x, y, z, 66) < 0.05 && to !== C.queimado) to = C.tijolo_sujo;
+  M.set(k, to);
 }
 const FRONTK = (nx, nz) => (nz === 1 ? 0 : nx === 1 ? 1 : nz === -1 ? 2 : 3);
 const TREP = def('trepadeira').ids;
 for (const [k, n] of WALL) {
   if (!n) continue;
-  const [x, z, y] = unK(k); if (y !== 1 || hash(x, 0, z, 81) > 0.13) continue;
+  const [x, z, y] = unK(k); if (y !== 1 || hash(x, 0, z, 81) > 0.26) continue;
   const hgt = 2 + Math.floor(hash(x, 1, z, 82) * 9);
   for (let yy = 1; yy <= hgt; yy++) {
     const ox = x + n[0], oz = z + n[1];
     if (getW(ox, oz, yy) || !getW(x, z, yy) || getW(x, z, yy) === GLASS) break;
     setW(ox, oz, yy, TREP[FRONTK(n[0], n[1])]);
   }
+}
+// pichações, cartazes, rachaduras e manchas nas paredes de fora (adesivos de models.js)
+const DECALS = ['graf_fuja', 'graf_sos', 'graf_x', 'cartaz_procura', 'rachadura_parede', 'umidade_parede', 'rachadura_parede', 'umidade_parede'].map((k) => def(k).ids);
+for (const [k, n] of WALL) {
+  if (!n) continue;
+  const [x, z, y] = unK(k); if (y < 1 || y > 2 || hash(x, y, z, 95) > 0.085) continue;
+  const id = M.get(k), ox = x + n[0], oz = z + n[1]; if (!id || id === GLASS || id === VITRAL || getW(ox, oz, y) !== undefined) continue;
+  setW(ox, oz, y, DECALS[Math.floor(hash(x, y, z, 96) * DECALS.length)][FRONTK(n[0], n[1])]);
+}
+// janelas tapadas com tábuas pregadas (por fora)
+for (const [k, n] of WALL) {
+  if (!n || M.get(k) !== GLASS) continue;
+  const [x, z, y] = unK(k); if (y > 3 || hash(x, y, z, 97) > 0.3) continue;
+  const ox = x + n[0], oz = z + n[1]; if (getW(ox, oz, y) !== undefined) continue;
+  setW(ox, oz, y, def('tabuas_janela').ids[FRONTK(n[0], n[1])]);
+}
+// asfalto e calçada: parte vira "rachado" e "quebrado"
+for (const [k, id] of M) {
+  const [x, z, y] = unK(k); if (y !== 0) continue;
+  if (id === ROAD && blob(x, 0, z, 17, 2) < 0.3) M.set(k, C.asfalto_rach); else if (id === WALK && blob(x, 0, z, 18, 2) < 0.22) M.set(k, C.calcada_q);
+}
+// PISOS RETOMADOS: o piso novo de dentro dos prédios vira pedra rachada com musgo (porcelanato, travertino...) ou assoalho velho
+// (vinílico de madeira); capim e musgo brotam no chão e a hera desce do teto em cortinas, sobretudo onde o teto caiu ou há janela
+const AGED_FLOOR = new Map([[C.porc_b, C.piso_ruina], [C.porc_g, C.piso_ruina], [C.piso_t, C.piso_ruina], [C.travertino, C.piso_ruina], [C.terrazzo, C.piso_ruina],
+  [C.vin_o, C.taco_velho], [C.vin_c, C.taco_velho], [C.vin_n, C.taco_velho]]);
+const HERA_TETO = def('hera_teto').ids, INDOOR_PLANTS = [11, 11, MM.plantK.grama_s, MM.plantK.grama_s, MM.plantK.moita].filter(Boolean);
+for (const [k, id] of [...M]) {
+  if (!AGED_FLOOR.has(id)) continue;
+  const [x, z, y] = unK(k);
+  M.set(k, blob(x, y, z, 101, 3) < 0.12 ? id : AGED_FLOOR.get(id));                              // poucos trechos ainda inteiros
+  if (getW(x, z, y + 1) !== undefined) continue;
+  let ceil = 0; for (let yy = y + 2; yy <= y + 7; yy++) if (getW(x, z, yy) !== undefined) { ceil = yy; break; }
+  const open = !ceil;                                                                             // céu aberto (teto caído, pátio): mais mato
+  const h = hash(x, y, z, 102);
+  if (h < (open ? 0.22 : 0.035) || (blob(x, y, z, 103, 2) < 0.12 && h < 0.2)) { M.set(k, MOSS); setW(x, z, y + 1, pick(INDOOR_PLANTS)); }   // tufo sobre musgo
+  else if (h < (open ? 0.3 : 0.06)) setW(x, z, y + 1, pick(INDOOR_PLANTS));
+  else if (ceil >= y + 4 && getW(x, z, ceil - 1) === undefined && hash(x, ceil, z, 104) < 0.09) setW(x, z, ceil - 1, HERA_TETO[Math.floor(hash(x, 7, z, 105) * 4)]);
 }
 // mato no chão livre dos terrenos
 for (let x = 0; x < LW; x++) for (let z = 0; z < LD; z++) {
@@ -809,7 +892,7 @@ world.edits = [...edMap].map(([k, m]) => [k, [...m]]);
 const conts = [...CONT].filter(([, s]) => s && s.some(Boolean)).map(([k, s]) => { const [x, y, z] = k.split(',').map(Number); return [(SITE.x + x) + ',' + (GY + y) + ',' + (SITE.z + z), s]; });
 world.conts = (world.conts || []).concat(conts);
 world.zones = [{ n: 'Cidade Abandonada', x0: SITE.x - 6, z0: SITE.z - 6, x1: SITE.x + LW + 6, z1: SITE.z + LD + 6 }];
-world.id = 'w_chale_neve_v9';
+world.id = 'w_chale_neve_v10';
 world.name = 'Chalé na Neve + Praia + Cidade';
 world.marks = (world.marks || []).filter((m) => m.n !== 'Cidade Abandonada').concat([{ n: 'Cidade Abandonada', x: SITE.x + 1.5, y: GY + 1.01, z: SITE.z + 63.5 }]);
 world.player = { x: SITE.x + 1.5, y: GY + 1.01, z: SITE.z + 63.5, yaw: -Math.PI / 2, pitch: -0.05, fly: false };
